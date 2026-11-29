@@ -56,7 +56,6 @@ tsconfig.json
 uxflow.html
 vite.config.ts
 voc.html
-voc.html.bak
 ```
 
 ## Notable paths
