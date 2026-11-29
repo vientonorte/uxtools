@@ -551,7 +551,7 @@ export default function Dashboard() {
               </div>
               <h2 className="module-title">Instafotos App</h2>
               <p className="module-desc">
-                App operacional para venta de fotos instantáneas en parques de Santiago. Flyer descargable, mapa de puntos de encuentro, historial ROI y gamificación por sesión.
+                App operacional para venta de fotos en parques de Santiago. Flyer descargable, mapa de puntos de encuentro, historial ROI y gamificación por sesión.
               </p>
               <div className="module-meta">
                 <span className="module-meta-item">

@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-// Gate de privacidad. Tokeniza dist (minúsculas, sin marcas, palabras
-// [a-z0-9]+, bigramas y trigramas) y falla si el hash está en la lista.
+// Gate de privacidad. Tokeniza dist (pliegue NFKC → minúsculas → sin
+// diacríticos, palabras [a-z0-9]+, bigramas y trigramas) y falla si el hash
+// está en la lista. El mismo pliegue se aplica a la marca pública fuera de
+// su chunk (texto y lista, ambos lados).
 // La lista no guarda el texto en claro. También cubre dígitos de teléfono
 // (con y sin prefijo de país) y literales fromCharCode / arrays numéricos.
 // Uso: node scripts/qa-no-pii.mjs [dist]
 //      node scripts/qa-no-pii.mjs --self-test
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { extname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Name tokens are unsalted SHA-256. A dictionary can reverse common given
 // names; that limitation is accepted for now. Follow-up: HMAC with a GitHub
@@ -48,13 +52,14 @@ export function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export function foldAccents(text) {
-  return text.normalize('NFD').replace(/\p{M}/gu, '');
+/** Pliegue canónico: NFKC → minúsculas → NFD → sin marcas (\p{M}). Se aplica a ambos lados de toda comparación. */
+export function foldText(text) {
+  return text.normalize('NFKC').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }
 
 /** Palabras y la unión de cada par y trío vecino (espacio y guion ya no están). */
 export function tokensOf(text) {
-  const words = foldAccents(text).toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const words = foldText(text).match(/[a-z0-9]+/g) ?? [];
   const out = new Set(words);
   for (let i = 0; i < words.length - 1; i += 1) out.add(words[i] + words[i + 1]);
   for (let i = 0; i < words.length - 2; i += 1) out.add(words[i] + words[i + 1] + words[i + 2]);
@@ -114,7 +119,7 @@ export function findPhoneLeaks(text, allowlist = new Set()) {
 
 function loadBrandScope() {
   const file = join(process.cwd(), 'src/pages/Instafotos/data.ts');
-  if (!existsSync(file)) return { strings: [], allowedHashes: new Set() };
+  if (!existsSync(file)) return { strings: [] };
   const source = readFileSync(file, 'utf8');
   const start = source.indexOf('INITIAL_CONFIG');
   const end = source.indexOf('DEFAULT_PARKS');
@@ -122,20 +127,16 @@ function loadBrandScope() {
   const name = (block.match(/name:\s*"([^"]*)"/) || [])[1] || '';
   const instagram = (block.match(/instagram:\s*"([^"]*)"/) || [])[1] || '';
   const strings = [name, instagram].filter((value) => value.length > 0);
-  const allowedHashes = new Set();
-  const deny = new Set(DENY_HASHES);
-  for (const value of strings) {
-    for (const token of tokensOf(value)) {
-      const hash = sha256(token);
-      if (deny.has(hash)) allowedHashes.add(hash);
-    }
-  }
-  return { strings, allowedHashes };
+  // Sin allowedHashes: ningún hash denegado se exime dentro del chunk. Si un
+  // token de la marca entrara a DENY_HASHES, el gate falla (cierra por defecto).
+  return { strings };
 }
 
-function inInstafotosScope(rel) {
-  const name = rel.replace(/\\/g, '/');
-  return /(?:^|\/)Instafotos(?:\/|-[^/]+\.js$)/.test(name);
+const INSTAFOTOS_SCOPE = /^assets\/Instafotos-[A-Za-z0-9_-]+\.js$/;
+
+/** rel: ruta relativa a dist. Solo el chunk assets/Instafotos-<hash>.js queda en scope. */
+export function inInstafotosScope(rel) {
+  return INSTAFOTOS_SCOPE.test(rel.replace(/\\/g, '/'));
 }
 
 function decodedLiterals(text) {
@@ -181,7 +182,6 @@ export function scanDist(root, deny = new Set(DENY_HASHES)) {
       const abs = join(dir, name);
       const rel = relative(root, abs);
       for (const hash of findDeniedTokens(name, deny)) {
-        if (inInstafotosScope(rel) && brand.allowedHashes.has(hash)) continue;
         hits.push(`nombre de archivo: ${rel} → ${hash}`);
       }
       if (statSync(abs).isDirectory()) {
@@ -194,12 +194,12 @@ export function scanDist(root, deny = new Set(DENY_HASHES)) {
       const text = readFileSync(abs, 'utf8');
       const scoped = inInstafotosScope(rel);
       for (const hash of findDeniedTokens(text, deny)) {
-        if (scoped && brand.allowedHashes.has(hash)) continue;
         hits.push(`contenido: ${rel} → ${hash}`);
       }
       if (!scoped) {
+        const folded = foldText(decodeUnicodeEscapes(text));
         for (const value of brand.strings) {
-          if (text.includes(value)) hits.push(`marca fuera de Instafotos: ${rel}`);
+          if (folded.includes(foldText(value))) hits.push(`marca fuera de Instafotos: ${rel}`);
         }
       }
     }
@@ -208,6 +208,19 @@ export function scanDist(root, deny = new Set(DENY_HASHES)) {
   if (!existsSync(root)) throw new Error(`falta ${root}`);
   walk(root);
   return { hits, files };
+}
+
+/** ASCII imprimible → ancho completo (NFKC lo pliega de vuelta). */
+function toFullWidth(value) {
+  return [...value].map((ch) => {
+    const code = ch.charCodeAt(0);
+    if (code === 0x20) return '\u3000';
+    return code > 0x20 && code < 0x7f ? String.fromCharCode(code + 0xfee0) : ch;
+  }).join('');
+}
+
+function toUnicodeEscapes(value) {
+  return [...value].map((ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
 }
 
 function assertHits(label, text, deny) {
@@ -260,28 +273,75 @@ export function selfTest() {
       throw new Error('un número fuera de la allowlist debía fallar');
     }
 
+    // Hash denegado con variantes de pliegue (mayúsculas, tilde, ancho completo).
+    for (const [label, variant] of [
+      ['mayúsculas', token.toUpperCase()],
+      ['tilde', `${token.slice(0, 5)}\u00e9${token.slice(6)}`],
+      ['combinante', [...token].map((ch) => `${ch}\u0301`).join('')],
+      ['ancho-completo', toFullWidth(token)],
+      ['ancho-completo-mayúsculas', toFullWidth(token.toUpperCase())],
+    ]) {
+      assertHits(`pliegue ${label}`, `export const sample = "${variant}";`, deny);
+    }
+
+    // Marca pública: el chunk está en assets/ (scope anclado); el resto, fuera.
     const brand = loadBrandScope();
     if (brand.strings.length < 2) throw new Error('falta la marca pública de Instafotos');
-    const chunk = join(dir, 'Instafotos-fixture.js');
-    const other = join(dir, 'hub-other.js');
-    writeFileSync(chunk, brand.strings.join('\n'));
-    writeFileSync(other, brand.strings.join('\n'));
-    const scoped = scanDist(dir, new Set());
-    if (!scoped.hits.some((hit) => hit.includes('hub-other.js'))) {
-      throw new Error('la marca fuera de Instafotos debía fallar');
-    }
-    if (scoped.hits.some((hit) => hit.includes('Instafotos-fixture.js') && hit.startsWith('marca'))) {
+    const assets = join(dir, 'assets');
+    mkdirSync(join(assets, 'nested'), { recursive: true });
+    const chunk = join(assets, 'Instafotos-fixture.js');
+    const hasBrandHit = (result, name) => result.hits.some((hit) => hit.startsWith('marca fuera de Instafotos') && hit.includes(name));
+    const putOutside = (rel, text) => writeFileSync(join(dir, rel), text);
+    const expectOutside = (label, rel, text) => {
+      putOutside(rel, text);
+      const result = scanDist(dir, new Set());
+      if (!hasBrandHit(result, rel.replace(/\\/g, '/').split('/').pop())) {
+        throw new Error(`la marca fuera de Instafotos debía fallar: ${label}`);
+      }
+      rmSync(join(dir, rel));
+    };
+    const brandText = brand.strings.join('\n');
+    writeFileSync(chunk, brandText);
+    expectOutside('app-bundle', 'assets/app-fixture.js', brandText);
+    const inChunk = scanDist(dir, new Set());
+    if (hasBrandHit(inChunk, 'Instafotos-fixture.js')) {
       throw new Error('la marca dentro de Instafotos no debía fallar');
     }
-    writeFileSync(chunk, `${brand.strings.join('\n')}\ntel:+56922222222\n`);
+    expectOutside('mayúsculas en app', 'assets/app-upper.js', brand.strings.map((v) => v.toUpperCase()).join('\n'));
+    expectOutside('minúsculas en app', 'assets/app-lower.js', brand.strings.map((v) => v.toLowerCase()).join('\n'));
+    expectOutside('ancho completo en app', 'assets/app-wide.js', brand.strings.map(toFullWidth).join('\n'));
+    expectOutside('marcas combinantes en app', 'assets/app-marks.js', brand.strings.map((v) => [...v].map((ch) => `${ch}\u0301`).join('')).join('\n'));
+    expectOutside('escapes unicode en app', 'assets/app-esc.js', brand.strings.map(toUnicodeEscapes).join('\n'));
+    expectOutside('Instafotos-evil.js en la raíz', 'Instafotos-evil.js', brandText);
+    expectOutside('chunk anidado fuera de assets/', 'assets/nested/Instafotos-nested.js', brandText);
+    expectOutside('extensión distinta', 'assets/Instafotos-fixture.mjs', brandText);
+
+    writeFileSync(chunk, `${brandText}\ntel:+56922222222\n`);
     const withPhone = scanDist(dir, new Set());
     if (!withPhone.hits.some((hit) => hit.includes('Instafotos-fixture.js') && hit.includes('phone:'))) {
       throw new Error('un teléfono dentro de Instafotos debía fallar');
     }
+    writeFileSync(chunk, brandText);
+
+    // Códigos de salida reales del CLI: sucio = 1, limpio = 0.
+    const cli = fileURLToPath(import.meta.url);
+    const runCli = () => spawnSync(process.execPath, [cli, dir], { cwd: process.cwd(), encoding: 'utf8' }).status;
+    if (runCli() !== 0) throw new Error('el CLI debía salir 0 con la marca solo dentro del chunk');
+    for (const [label, rel, text] of [
+      ['mayúsculas en app', 'assets/app-upper.js', brand.strings.map((v) => v.toUpperCase()).join('\n')],
+      ['Instafotos-evil.js en la raíz', 'Instafotos-evil.js', brandText],
+      ['ancho completo en app', 'assets/app-wide.js', brand.strings.map(toFullWidth).join('\n')],
+    ]) {
+      putOutside(rel, text);
+      if (runCli() !== 1) throw new Error(`el CLI debía salir 1: ${label}`);
+      rmSync(join(dir, rel));
+    }
+    writeFileSync(join(dir, 'assets', 'planted-cli.js'), `export const sample = "${token}";\n`);
+    if (runCli() !== 0) throw new Error('el token sintético no está en la lista real: el CLI debía salir 0');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  console.log('qa:no-pii self-test: fixtures (texto, fromCharCode, array, formatos de teléfono) fallan; archivo limpio pasa');
+  console.log('qa:no-pii self-test: fixtures (texto, fromCharCode, array, teléfonos, pliegue NFKC/mayúsculas/tildes, scope anclado) fallan; archivo limpio pasa');
 }
 
 const invoked = process.argv[1] && /qa-no-pii\.mjs$/.test(process.argv[1]);
