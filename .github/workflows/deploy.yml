@@ -86,6 +86,8 @@ jobs:
         run: node scripts/qa-no-pii.mjs dist
 
       - name: Block deploy if published output has study markers
+        env:
+          STUDY_MARKERS: ${{ secrets.STUDY_MARKERS }}
         run: node scripts/check-study-markers.cjs public dist
 
       - name: Setup Pages
