@@ -2,12 +2,12 @@
 <html lang="es">
   <head>
   <meta name="robots" content="noindex">
-    <meta name="campo-build" content="9" />
+    <meta name="campo-build" content="10" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1b3d" />
     <title>Campo · etnografía</title>
-    <link rel="stylesheet" href="./app.css?v=9" />
+    <link rel="stylesheet" href="./app.css?v=10" />
   </head>
   <body>
     <div class="phone">
@@ -16,20 +16,60 @@
         <h1 id="lock-title">Los datos siguen en este teléfono</h1>
         <p id="lock-help"></p>
         <button type="button" id="lock-passkey" hidden>Desbloquear con passkey</button>
-        <p id="lock-or" class="notice" hidden>o usa tu clave</p>
+        <p id="lock-or" class="notice" hidden>o usa la clave del investigador</p>
         <form id="lock-form">
           <label class="field">
             <span>Clave del investigador</span>
             <input id="lock-pass" type="password" autocomplete="current-password" aria-describedby="lock-help lock-error" />
           </label>
           <label class="field" id="lock-again-field" hidden>
-            <span>Confirmar clave</span>
+            <span>Confirmar clave del investigador</span>
             <input id="lock-again" type="password" autocomplete="new-password" aria-describedby="lock-error" />
+          </label>
+          <label class="field" id="lock-replace-field" hidden>
+            <span>Hay un cofre en este teléfono. Escribe REEMPLAZAR para crear uno nuevo.</span>
+            <input id="lock-replace" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="lock-error" />
           </label>
           <p id="lock-error" class="error" role="alert"></p>
           <button type="submit" id="lock-submit">Desbloquear</button>
         </form>
         <button type="button" id="lock-open" hidden>Desbloquear</button>
+        <button type="button" id="lock-export-open" class="secondary" aria-expanded="false" aria-controls="lock-export">Abrir desde export cifrado</button>
+        <form id="lock-export" hidden>
+          <p id="lock-export-help" class="notice">La clave del archivo es la que elegiste al exportar. No es la clave del investigador ni la passkey.</p>
+          <label class="field">
+            <span>Archivo .campo.json</span>
+            <input id="lock-export-file" type="file" accept=".json,.campo.json,application/json" />
+          </label>
+          <label class="field">
+            <span>Clave del archivo</span>
+            <input id="lock-export-pass" type="password" name="campo-file-key" autocomplete="off" aria-describedby="lock-export-help lock-export-error" />
+          </label>
+          <p id="lock-export-error" class="error" role="alert"></p>
+          <button type="submit" id="lock-export-submit">Abrir archivo</button>
+        </form>
+        <div id="lock-adopt" hidden>
+          <p id="lock-adopt-help" class="notice"></p>
+          <label class="field" id="lock-adopt-replace-field" hidden>
+            <span>Escribe REEMPLAZAR para confirmar el cambio de cofre.</span>
+            <input id="lock-adopt-replace" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="lock-adopt-error" />
+          </label>
+          <button type="button" id="lock-adopt-passkey">Proteger con passkey nueva</button>
+          <form id="lock-adopt-form">
+            <label class="field">
+              <span>Clave del investigador nueva</span>
+              <input id="lock-adopt-pass" type="password" autocomplete="new-password" aria-describedby="lock-adopt-error" />
+            </label>
+            <label class="field">
+              <span>Confirmar clave del investigador</span>
+              <input id="lock-adopt-again" type="password" autocomplete="new-password" aria-describedby="lock-adopt-error" />
+            </label>
+            <p id="lock-adopt-error" class="error" role="alert"></p>
+            <button type="submit" id="lock-adopt-submit" class="secondary">Proteger con clave del investigador</button>
+          </form>
+          <button type="button" id="lock-adopt-cancel" class="secondary">Cancelar y volver al candado</button>
+        </div>
+        <p id="lock-diag" class="meta" aria-live="polite"></p>
       </div>
       <header class="top">
         <button type="button" id="back" class="text-btn" aria-label="Volver">‹ Volver</button>
@@ -50,6 +90,6 @@
       </nav>
     </div>
     <p id="live" class="live" aria-live="polite"></p>
-    <script src="./app.js?v=9" type="module"></script>
+    <script src="./app.js?v=10" type="module"></script>
   </body>
 </html>

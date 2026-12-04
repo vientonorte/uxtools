@@ -1,3 +1,5 @@
+> **Reemplazado (4-dic-2026).** Este documento quedó superado por el SSOT v2 de Campo (vault VN: Viento Norte/Campo/campo-ssot-2026-12-04.md). Se conserva como histórico; no usar como fuente de verdad.
+
 # Campo: auditoría del journey UX y de las interacciones (27-10-2026)
 
 Fuente: código en vivo de https://vientonorte.io/uxtools/campo/ (main a92874f). Leí `index.html` (52 líneas), `app.js` (1288) y `app.css` (277) con curl. `guia-data.js` responde 200. `sw.js` y `manifest.webmanifest` responden 404.
