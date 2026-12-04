@@ -29,8 +29,11 @@
 // las líneas no vacías) y el conteo, o el nombre de la categoría PII y
 // su conteo. Nunca el token, un hash, un prefijo ni la línea que coincidió.
 //
+// Recorre el árbol indicado (por defecto: la raíz del repo), sin entrar en
+// node_modules ni .git. Incluye dist/, tests/ y docs/ si están presentes.
+//
 // Uso: STUDY_MARKERS='…' node scripts/check-study-markers.cjs [dir ...]
-//      Por defecto revisa public/
+//      Por defecto revisa "." (raíz del repo).
 const fs = require('fs');
 const path = require('path');
 
@@ -81,17 +84,23 @@ function countPhrase(words, parts, prefixLast) {
   return n;
 }
 
+// Un RUT no cuenta si el dígito verificador va seguido de otro dígito
+// (evita IDs o fechas numéricas más largas).
 const PII = [
   { id: 'email', re: /[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}/g, ignore: /@\d+x\.(png|jpe?g|webp|gif|svg)$/ },
   { id: 'telefono-cl', re: /\+?56\s?9\d{8}/g },
-  { id: 'rut', re: /\b\d{1,2}\.?\d{3}\.?\d{3}-[\dk]/g },
+  { id: 'rut', re: /\b\d{1,2}\.?\d{3}\.?\d{3}-[\dk](?!\d)/g },
 ];
+
+const SKIP_DIRS = new Set(['node_modules', '.git']);
 
 function walk(dir, out) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out);
-    else if (TEXT.has(path.extname(e.name).toLowerCase())) out.push(p);
+    if (e.isDirectory()) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      walk(p, out);
+    } else if (TEXT.has(path.extname(e.name).toLowerCase())) out.push(p);
   }
   return out;
 }
@@ -103,7 +112,7 @@ if (!markers || !markers.length) {
 }
 
 const dirs = process.argv.slice(2);
-if (!dirs.length) dirs.push('public');
+if (!dirs.length) dirs.push('.');
 
 const markerTotals = markers.map(() => 0);
 const piiTotals = Object.fromEntries(PII.map((p) => [p.id, 0]));
