@@ -34,6 +34,11 @@
 //
 // Uso: STUDY_MARKERS='…' node scripts/check-study-markers.cjs [dir ...]
 //      Por defecto revisa "." (raíz del repo).
+// PII: los únicos teléfonos sintéticos exentos son los de
+// SYNTHETIC_PHONE_ALLOWLIST en qa-no-pii.mjs (misma fuente, valores exactos
+// vía isAllowlisted). No se excluyen archivos enteros. Un correo solo se
+// exime si el dominio es exactamente vientonorte.io.
+//
 const fs = require('fs');
 const path = require('path');
 
@@ -105,6 +110,18 @@ function walk(dir, out) {
   return out;
 }
 
+
+const ALLOWED_EMAIL_DOMAIN = 'vientonorte.io';
+
+function isAllowedEmail(addr) {
+  const at = String(addr).lastIndexOf('@');
+  if (at < 0) return false;
+  return String(addr).slice(at + 1).toLowerCase() === ALLOWED_EMAIL_DOMAIN;
+}
+
+async function main() {
+  const { SYNTHETIC_PHONE_ALLOWLIST, isAllowlisted } = await import('./qa-no-pii.mjs');
+
 const markers = parseMarkers(process.env.STUDY_MARKERS);
 if (!markers || !markers.length) {
   console.error('check-study-markers: STUDY_MARKERS ausente o vacío; fallando cerrado');
@@ -133,7 +150,12 @@ for (const d of dirs) {
       markerTotals[i] += countPhrase(words, markers[i].parts, markers[i].prefixLast);
     }
     for (const p of PII) {
-      const hits = (text.match(p.re) || []).filter((h) => !(p.ignore && p.ignore.test(h))).length;
+      const hits = (text.match(p.re) || []).filter((h) => {
+        if (p.ignore && p.ignore.test(h)) return false;
+        if (p.id === 'email' && isAllowedEmail(h)) return false;
+        if (p.id === 'telefono-cl' && isAllowlisted(h.replace(/\D/g, ''), SYNTHETIC_PHONE_ALLOWLIST)) return false;
+        return true;
+      }).length;
       piiTotals[p.id] += hits;
     }
   }
@@ -149,3 +171,9 @@ if (failed) {
   process.exit(1);
 }
 console.log('OK: 0 coincidencias');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(2);
+});
