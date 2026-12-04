@@ -1,7 +1,7 @@
-import { GUIA } from "./guia-data.js?v=9";
+import { GUIA } from "./guia-data.js?v=10";
 // BUILD debe coincidir con <meta name="campo-build"> y con los ?v= de index.html.
 // Si no coinciden, Safari está mezclando archivos de dos versiones (caché de GitHub Pages, max-age=600).
-const BUILD = "9";
+const BUILD = "10";
 const STORE = "campo.etnografia.v1"; // la clave no cambia entre versiones: así una actualización nunca "pierde" el estudio
 const BACKUP = STORE + ".antes-de-migrar"; // copia cifrada previa a cada migración
 const SCHEMA = 4; // v4: agrega state.mystery (fichas de mystery shopper)
@@ -55,7 +55,10 @@ const ITER = 600000;
 const LEGACY_ITER = 120000;
 let lockMode = "unlock"; // unlock | setup | migrate
 let pendingPlain = null;
+let pendingExport = null; // payload del export, solo en memoria, hasta adoptarlo
 let locked = false;
+let lastPasskeyError = ""; // solo el nombre (NotAllowedError, PRF unsupported). Nunca el mensaje ni el cofre.
+let prfLabel = "desconocido";
 
 const $ = (id) => document.getElementById(id);
 const main = $("main");
@@ -286,21 +289,210 @@ async function decryptJSON(blob, pass) {
   return JSON.parse(new TextDecoder().decode(clear));
 }
 
+// El export (.campo.json) se cifra con la clave del archivo (PBKDF2 propio).
+// No lo abre la passkey ni la clave del investigador, salvo que la persona
+// haya elegido la misma frase: igual son dos envoltorios, con sales distintas.
+function isCampoExport(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  if (data.kind === "campo-respaldo") return true;
+  return BACKUP_KINDS.some((k) => Array.isArray(data[k]));
+}
+
+function stateFromExport(data) {
+  const next = seed();
+  for (const k of BACKUP_KINDS) next[k] = Array.isArray(data[k]) ? JSON.parse(JSON.stringify(data[k])) : [];
+  for (const study of next.studies) {
+    if (!study || typeof study !== "object") continue;
+    if (!Array.isArray(study.segments)) study.segments = [];
+    if (!Array.isArray(study.questions)) study.questions = [];
+  }
+  if (Number.isFinite(Number(data.schema))) next.schema = Number(data.schema);
+  const res = migrate(next);
+  normalizeMystery(res.state);
+  if (!res.state.activeStudyId && res.state.studies[0]) res.state.activeStudyId = res.state.studies[0].id;
+  res.state.settings.encrypt = true;
+  return res.state;
+}
+
+// Solo descifra. No lee ni escribe localStorage.
+async function readExportText(text, fileKey) {
+  let blob;
+  try { blob = JSON.parse(text); } catch { throw new Error("bad-file"); }
+  if (!blob || blob.enc !== true || typeof blob.data !== "string" || typeof blob.iv !== "string" || typeof blob.salt !== "string") {
+    throw new Error("bad-file");
+  }
+  let data;
+  try { data = await decryptJSON(blob, fileKey); } catch { throw new Error("bad-key"); }
+  if (!isCampoExport(data)) throw new Error("bad-file");
+  return data;
+}
+
+function passkeyErrorName(err) {
+  if (String(err && err.message) === "no-prf") return "PRF unsupported";
+  const name = err && typeof err.name === "string" ? err.name : "";
+  if (/^[A-Za-z][A-Za-z0-9]*$/.test(name) && name.length <= 40) return name;
+  return "Error";
+}
+
+function vaultKind() {
+  try {
+    const raw = localStorage.getItem(STORE);
+    if (!raw) return "none";
+    const blob = JSON.parse(raw);
+    if (isPasskeyBlob(blob)) return "passkey";
+    if (blob && blob.enc) return "passphrase";
+    return "none";
+  } catch {
+    return "none";
+  }
+}
+
+function diagText() {
+  const host = location.hostname || "—";
+  return `${host} · build ${BUILD} · cofre ${vaultKind()} · PRF ${prfLabel} · error ${lastPasskeyError || "—"}`;
+}
+
+function renderDiag() {
+  const el = $("lock-diag");
+  if (el) el.textContent = diagText();
+}
+
+async function detectPrf() {
+  if (!hasWebAuthn()) { prfLabel = "no"; renderDiag(); return; }
+  try {
+    const PC = window.PublicKeyCredential;
+    const ask = PC && PC.getClientCapabilities;
+    if (typeof ask !== "function") { prfLabel = "desconocido"; renderDiag(); return; }
+    const caps = await ask.call(PC);
+    const flag = caps && (caps["extension:prf"] ?? caps.prf);
+    prfLabel = flag === true ? "sí" : flag === false ? "no" : "desconocido";
+  } catch {
+    prfLabel = "desconocido";
+  }
+  renderDiag();
+}
+
+function unlockHelp(left) {
+  if (vaultKind() === "passkey") {
+    return left
+      ? "Saliste de la app. Vuelve a abrir con Face ID o passkey.\nEste estudio no tiene clave del investigador."
+      : "Tu estudio está protegido en este teléfono.\nToca para abrir con Face ID o passkey.\nEste estudio no tiene clave del investigador.";
+  }
+  return left
+    ? "Saliste de la app. Vuelve a escribir la clave del investigador.\nNo es la clave del archivo de un export."
+    : "Tu estudio está protegido en este teléfono.\nEscribe la clave del investigador para abrirlo.\nNo es la clave del archivo de un export.";
+}
+
+function passkeyFailText(err) {
+  lastPasskeyError = passkeyErrorName(err);
+  renderDiag();
+  const passkeyVault = lockMode === "unlock" && vaultKind() === "passkey";
+  if (lastPasskeyError === "PRF unsupported") {
+    return passkeyVault
+      ? "Este teléfono no puede abrir la passkey (PRF no disponible).\nEste estudio no tiene clave del investigador.\nSi tienes un export cifrado, ábrelo abajo con la clave del archivo."
+      : "Este teléfono no permite usar passkey (PRF no disponible).\nPuedes crear una clave del investigador.";
+  }
+  if (passkeyVault) {
+    return "No se pudo usar la passkey.\nPuede estar cancelada o no ser la de este estudio.\nNo hay clave del investigador. Si tienes un export, ábrelo abajo con la clave del archivo.";
+  }
+  return "No se pudo usar la passkey (cancelada o no corresponde a este estudio).";
+}
+
+function typedReplace(id) {
+  const el = $(id);
+  return ((el && el.value) || "").trim().toUpperCase() === "REEMPLAZAR";
+}
+
+// Primer uso: si ya hay un blob, no se pisa sin la palabra y sin copia previa.
+function setupMayReplace() {
+  if (lockMode !== "setup") return true;
+  const existing = localStorage.getItem(STORE);
+  if (!existing) return true;
+  const field = $("lock-replace-field");
+  if (field) field.hidden = false;
+  if (!typedReplace("lock-replace")) {
+    $("lock-error").textContent = "Hay un cofre en este teléfono.\nEscribe REEMPLAZAR para crear uno nuevo.\nTodavía no se ha modificado nada.";
+    return false;
+  }
+  return true;
+}
+
+function hideAdopt() {
+  pendingExport = null;
+  const adopt = $("lock-adopt");
+  if (adopt) adopt.hidden = true;
+  const err = $("lock-adopt-error");
+  if (err) err.textContent = "";
+}
+
+function showAdopt(data) {
+  const exists = !!localStorage.getItem(STORE);
+  const n = (k) => (Array.isArray(data[k]) ? data[k].length : 0);
+  const counts = `Estudios: ${n("studies")} · Fichas: ${n("observations")} · Mystery: ${n("mystery")} · Lotes: ${n("batches")} · Registros: ${n("interviews")}`;
+  const help = $("lock-adopt-help");
+  if (help) {
+    help.textContent = exists
+      ? `El archivo se abrió en este teléfono.\n${counts}\nSi lo usas como estudio, el cofre actual se copia cifrado y este archivo lo reemplaza.`
+      : `El archivo se abrió en este teléfono.\n${counts}\nProtégelo con una passkey nueva o con una clave del investigador nueva.`;
+  }
+  const field = $("lock-adopt-replace-field");
+  if (field) field.hidden = !exists;
+  const err = $("lock-adopt-error");
+  if (err) err.textContent = "";
+  if ($("lock-adopt-pass")) $("lock-adopt-pass").value = "";
+  if ($("lock-adopt-again")) $("lock-adopt-again").value = "";
+  const adopt = $("lock-adopt");
+  if (adopt) adopt.hidden = false;
+}
+
+async function adoptWith(newKey) {
+  if (!pendingExport || !newKey) return false;
+  const existing = localStorage.getItem(STORE);
+  if (existing && !typedReplace("lock-adopt-replace")) {
+    const field = $("lock-adopt-replace-field");
+    if (field) field.hidden = false;
+    $("lock-adopt-error").textContent = "Escribe REEMPLAZAR para cambiar el cofre.\nTodavía no se ha modificado nada.";
+    return false;
+  }
+  let next;
+  try { next = stateFromExport(pendingExport); } catch {
+    $("lock-adopt-error").textContent = "El archivo se abrió, pero no se pudo usar como estudio.\nEl cofre de este teléfono sigue igual.";
+    return false;
+  }
+  if (existing) keepBackup();
+  key = newKey;
+  state = next;
+  try {
+    await persist();
+  } catch {
+    key = null;
+    state = null;
+    locked = true;
+    $("lock-adopt-error").textContent = "No se pudo guardar el estudio.\nEl cofre anterior sigue en este teléfono.";
+    return false;
+  }
+  pendingExport = null;
+  finishUnlock();
+  return true;
+}
+
+globalThis.__campoRecover = { readExportText, stateFromExport, isCampoExport, passkeyErrorName, encryptJSON, decryptJSON, diagText };
+
 async function load() {
   const raw = localStorage.getItem(STORE);
   locked = true;
   state = null;
   if (!raw) {
-    showLock("setup", "Primer uso: crea tu clave, con 8 caracteres o más.\nTodo queda protegido en este teléfono.\nLa clave no se guarda: anótala en un lugar seguro.");
+    showLock("setup", "Primer uso: crea una clave del investigador, con 8 caracteres o más.\nTodo queda protegido en este teléfono.\nLa clave no se guarda: anótala en un lugar seguro.\nSi tienes un export cifrado, ábrelo abajo con la clave del archivo.");
     return;
   }
   const blob = JSON.parse(raw);
   if (!blob.enc) {
     pendingPlain = blob.payload;
-    showLock("migrate", "Hay datos sin proteger de una versión anterior.\nCrea una clave para protegerlos.\nLa copia sin proteger se borra.");
+    showLock("migrate", "Hay datos sin proteger de una versión anterior.\nCrea una clave del investigador para protegerlos.\nLa copia sin proteger se borra.");
     return;
   }
-  showLock("unlock", "Tu estudio está protegido en este teléfono.\nEscribe tu clave para abrirlo.");
+  showLock("unlock", unlockHelp(false));
 }
 
 function showLock(mode, help) {
@@ -310,7 +502,7 @@ function showLock(mode, help) {
   $("lock-form").hidden = false;
   $("lock-again-field").hidden = mode === "unlock";
   $("lock-pass").autocomplete = mode === "unlock" ? "current-password" : "new-password";
-  $("lock-submit").textContent = mode === "unlock" ? "Desbloquear" : "Crear clave y proteger datos";
+  $("lock-submit").textContent = mode === "unlock" ? "Desbloquear" : "Crear clave del investigador y proteger datos";
   let pk = false;
   try { pk = isPasskeyBlob(JSON.parse(localStorage.getItem(STORE) || "null")); } catch { pk = false; }
   // Estudio con passkey: solo la passkey lo abre (no hay frase).
@@ -318,9 +510,22 @@ function showLock(mode, help) {
   $("lock-passkey").hidden = !hasWebAuthn() || (mode === "unlock" && !pk);
   $("lock-passkey").textContent = mode === "unlock" ? "Desbloquear con passkey" : "Crear passkey y proteger datos";
   $("lock-or").hidden = $("lock-passkey").hidden || $("lock-form").hidden;
+  if (!$("lock-or").hidden) $("lock-or").textContent = "o usa la clave del investigador";
   $("lock-pass").value = "";
   $("lock-again").value = "";
   $("lock-error").textContent = "";
+  const replace = $("lock-replace-field");
+  if (replace) replace.hidden = true;
+  if ($("lock-replace")) $("lock-replace").value = "";
+  hideAdopt();
+  const exp = $("lock-export");
+  if (exp) exp.hidden = true;
+  const opener = $("lock-export-open");
+  if (opener) opener.setAttribute("aria-expanded", "false");
+  const expErr = $("lock-export-error");
+  if (expErr) expErr.textContent = "";
+  renderDiag();
+  detectPrf();
 }
 
 async function persist() {
@@ -1935,7 +2140,9 @@ $("lock-passkey").addEventListener("click", async () => {
   $("lock-error").textContent = "";
   try {
     if (lockMode !== "unlock") {
+      if (lockMode === "setup" && !setupMayReplace()) return;
       key = await makePasskeyKey();
+      if (lockMode === "setup" && localStorage.getItem(STORE)) keepBackup();
       state = lockMode === "migrate" ? migrate(pendingPlain).state : seed();
       pendingPlain = null;
       state.settings.encrypt = true;
@@ -1950,9 +2157,7 @@ $("lock-passkey").addEventListener("click", async () => {
     await upgrade();
     return finishUnlock();
   } catch (err) {
-    $("lock-error").textContent = String(err?.message) === "no-prf"
-      ? "Este teléfono no permite abrir con passkey.\nUsa tu clave."
-      : "No se pudo usar la passkey (cancelada o no corresponde a este estudio).";
+    $("lock-error").textContent = passkeyFailText(err);
   }
 });
 
@@ -1961,10 +2166,12 @@ $("lock-form").addEventListener("submit", async (event) => {
   const pass = $("lock-pass").value;
   if (lockMode !== "unlock") {
     if (pass.length < 8 || pass !== $("lock-again").value) {
-      $("lock-error").textContent = "Las claves no coinciden o son muy cortas.\nEscribe la misma clave dos veces, con 8 caracteres o más.";
+      $("lock-error").textContent = "Las claves no coinciden o son muy cortas.\nEscribe la misma clave del investigador dos veces, con 8 caracteres o más.";
       return;
     }
+    if (lockMode === "setup" && !setupMayReplace()) return;
     key = await makeKey(pass);
+    if (lockMode === "setup" && localStorage.getItem(STORE)) keepBackup();
     state = lockMode === "migrate" ? migrate(pendingPlain).state : seed();
     pendingPlain = null;
     state.settings.encrypt = true;
@@ -1997,6 +2204,99 @@ $("lock-form").addEventListener("submit", async (event) => {
   }
 });
 
+const exportOpen = $("lock-export-open");
+if (exportOpen) {
+  exportOpen.addEventListener("click", () => {
+    const form = $("lock-export");
+    if (!form) return;
+    form.hidden = !form.hidden;
+    exportOpen.setAttribute("aria-expanded", form.hidden ? "false" : "true");
+    if (!form.hidden && $("lock-export-file")) $("lock-export-file").focus();
+  });
+}
+
+const exportForm = $("lock-export");
+if (exportForm) {
+  exportForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const err = $("lock-export-error");
+    if (err) err.textContent = "";
+    const input = $("lock-export-file");
+    const f = input && input.files && input.files[0];
+    if (!f) {
+      if (err) err.textContent = "Elige un archivo .campo.json.";
+      return;
+    }
+    const fileKey = ($("lock-export-pass") && $("lock-export-pass").value) || "";
+    if (!fileKey) {
+      if (err) err.textContent = "Escribe la clave del archivo.\nNo es la clave del investigador.";
+      return;
+    }
+    let data;
+    try {
+      data = await readExportText(await f.text(), fileKey);
+    } catch (error) {
+      pendingExport = null;
+      const adopt = $("lock-adopt");
+      if (adopt) adopt.hidden = true;
+      if (err) {
+        err.textContent = String(error && error.message) === "bad-file"
+          ? "No se pudo leer el archivo.\nTiene que ser un export cifrado de Campo."
+          : "No se pudo abrir el archivo. Revisa la clave del archivo.";
+      }
+      return;
+    }
+    pendingExport = data;
+    if ($("lock-export-pass")) $("lock-export-pass").value = "";
+    showAdopt(data);
+  });
+}
+
+const adoptPasskey = $("lock-adopt-passkey");
+if (adoptPasskey) {
+  adoptPasskey.addEventListener("click", async () => {
+    const err = $("lock-adopt-error");
+    if (err) err.textContent = "";
+    if (!pendingExport) return;
+    if (localStorage.getItem(STORE) && !typedReplace("lock-adopt-replace")) {
+      const field = $("lock-adopt-replace-field");
+      if (field) field.hidden = false;
+      if (err) err.textContent = "Escribe REEMPLAZAR para cambiar el cofre.\nTodavía no se ha modificado nada.";
+      return;
+    }
+    try {
+      await adoptWith(await makePasskeyKey());
+    } catch (error) {
+      if (err) err.textContent = passkeyFailText(error);
+    }
+  });
+}
+
+const adoptForm = $("lock-adopt-form");
+if (adoptForm) {
+  adoptForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const err = $("lock-adopt-error");
+    const pass = ($("lock-adopt-pass") && $("lock-adopt-pass").value) || "";
+    const again = ($("lock-adopt-again") && $("lock-adopt-again").value) || "";
+    if (pass.length < 8 || pass !== again) {
+      if (err) err.textContent = "Las claves no coinciden o son muy cortas.\nEscribe la misma clave del investigador dos veces, con 8 caracteres o más.";
+      return;
+    }
+    if (localStorage.getItem(STORE) && !typedReplace("lock-adopt-replace")) {
+      const field = $("lock-adopt-replace-field");
+      if (field) field.hidden = false;
+      if (err) err.textContent = "Escribe REEMPLAZAR para cambiar el cofre.\nTodavía no se ha modificado nada.";
+      return;
+    }
+    try {
+      await adoptWith(await makeKey(pass));
+    } catch {
+      if (err) err.textContent = "No se pudo proteger el estudio.\nEl cofre de este teléfono sigue igual.";
+    }
+  });
+}
+
 window.addEventListener("pagehide", () => { flush(); });
 
 document.addEventListener("visibilitychange", () => {
@@ -2010,7 +2310,7 @@ document.addEventListener("visibilitychange", () => {
     locked = true;
     state = null;
     $("lock").hidden = false;
-    showLock("unlock", "Saliste de la app. Vuelve a escribir la clave del investigador.");
+    showLock("unlock", unlockHelp(true));
     $("lock-open").hidden = true;
     main.replaceChildren();
   }

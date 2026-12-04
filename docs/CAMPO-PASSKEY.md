@@ -1,3 +1,15 @@
+> **Reemplazado (4-dic-2026).** Este documento quedó superado por el SSOT v2 de Campo (vault VN: Viento Norte/Campo/campo-ssot-2026-12-04.md). Se conserva como histórico; no usar como fuente de verdad.
+
+## Recuperación desde export cifrado (4-dic-2026)
+
+La pantalla de bloqueo tiene «Abrir desde export cifrado». El archivo `campo-respaldo-*.campo.json` se descifra en el navegador con la **clave del archivo**. Si la clave falla o el archivo no se lee, no se escribe `localStorage`. Solo después de abrirlo se puede adoptar ese contenido como cofre, con una passkey nueva o una clave del investigador nueva. Si ya había un cofre, antes se copia el blob actual con `keepBackup()` (`campo.etnografia.v1.antes-de-migrar`) y hay que escribir `REEMPLAZAR`.
+
+La clave del archivo no es la clave del investigador ni la passkey. El export se cifra con PBKDF2-SHA256 (600.000 iteraciones, sal nueva de 16 bytes) y AES-GCM. El archivo guarda `kdf: PBKDF2-SHA256`, sal, iv y ciphertext. No guarda `credId` ni `prfSalt`. Una passkey no lo abre. Nada sale del teléfono: no hay `fetch` de ese archivo ni del cofre.
+
+En un cofre passkey el texto pide Face ID o passkey, y dice que no hay clave del investigador. En un cofre de frase pide la clave del investigador y aclara que no es la del archivo. La línea de diagnóstico muestra hostname, build, tipo de cofre (`passkey`, `passphrase` o `none`), si el navegador informa PRF, y el nombre del último error de passkey. No muestra estudios, ids, sales ni ciphertext.
+
+«Primer uso» no pisa un blob que ya esté bajo la clave de almacenamiento: lo copia y pide `REEMPLAZAR`. `STORE`, `ITER`, `rpId` y el KDF de los cofres ya creados no cambian. El ensayo automático usa la clave `campo.etnografia.qa.v1` (campo-qa); el archivo que se publica sigue en `campo.etnografia.v1`.
+
 # Campo · etnografía en /uxtools/campo/
 
 Origen: vientonorte/etnografia-campo rama ds-vn @ 69346eb (anonimizada, códigos P1…P11). Archivos estáticos en `public/campo/`; Vite los copia a `dist/campo/`.

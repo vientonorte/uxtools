@@ -16,6 +16,7 @@ Suite de herramientas UX en producción para SURA Investments.
 | **Onboarding** | Mapa vocacional gamificado: sella los 8 instrumentos live. PoliRadar con pantalla completa + QR | [app.html#/onboarding](https://vientonorte.github.io/uxtools/app.html#/onboarding) |
 | **Pulso** | Compañera de bolsillo (turno). localStorage `pulso.v1`. SOS abre el contacto que configures en el dispositivo | [pulso/](https://vientonorte.github.io/uxtools/pulso/) |
 | **Mapa Vocacional** | 8 preguntas · inferencia semántica local · nombre vacío | [voc.html](https://vientonorte.github.io/uxtools/voc.html) |
+| **Campo** | Etnografía en el teléfono. Cofre local. En el candado se puede abrir un export cifrado (`campo-respaldo-*.campo.json`) con la clave del archivo. | [campo/](https://vientonorte.io/uxtools/campo/) |
 
 **Crowdfunding:** aún no hay campaña Kickstarter/GoFundMe. Canal: [contacto@vientonorte.io](mailto:contacto@vientonorte.io?subject=Crowdfunding%20UX%20Tools%20Metodo%20Ro).
 

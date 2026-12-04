@@ -20,16 +20,31 @@ var failed = 0;
 
 /* ── Test runner ──────────────────────────────────────────────── */
 
+var pending = [];
+
 function test(name, fn) {
+  var ret;
   try {
-    fn();
-    passed++;
-    process.stdout.write('  ✓ ' + name + '\n');
+    ret = fn();
   } catch (e) {
     failed++;
     process.stderr.write('  ✗ ' + name + '\n');
-    process.stderr.write('    ' + e.message + '\n');
+    process.stderr.write('    ' + (e && e.stack ? e.stack : e) + '\n');
+    return;
   }
+  if (ret && typeof ret.then === 'function') {
+    pending.push(ret.then(function () {
+      passed++;
+      process.stdout.write('  ✓ ' + name + '\n');
+    }, function (e) {
+      failed++;
+      process.stderr.write('  ✗ ' + name + '\n');
+      process.stderr.write('    ' + (e && e.stack ? e.stack : e) + '\n');
+    }));
+    return;
+  }
+  passed++;
+  process.stdout.write('  ✓ ' + name + '\n');
 }
 
 function section(title) {
@@ -1020,16 +1035,21 @@ test('Campo: el respaldo incluye fichas y lotes', function () {
 });
 
 require('./privacy-units.cjs')(test, section);
+require('./campo/recover-export.cjs')(test, section, ROOT);
 
 /* ══════════════════════════════════════════════════════════════ */
 /*  RESULT SUMMARY                                               */
 /* ══════════════════════════════════════════════════════════════ */
 
-process.stdout.write('\n──────────────────────────────────────────────────────\n');
-
-if (failed === 0) {
-  process.stdout.write('\u2713 All ' + passed + ' tests passed.\n');
-} else {
-  process.stderr.write('\u2717 ' + failed + ' test(s) failed \u00b7 ' + passed + ' passed.\n');
-  process.exit(1);
+function finish() {
+  process.stdout.write('\n──────────────────────────────────────────────────────\n');
+  if (failed === 0) {
+    process.stdout.write('\u2713 All ' + passed + ' tests passed.\n');
+  } else {
+    process.stderr.write('\u2717 ' + failed + ' test(s) failed \u00b7 ' + passed + ' passed.\n');
+    process.exit(1);
+  }
 }
+
+if (pending.length) Promise.all(pending).then(finish, finish);
+else finish();
