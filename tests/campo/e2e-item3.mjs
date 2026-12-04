@@ -52,7 +52,7 @@ export async function run({ fresh, setup, unlock, ok, wait, noPlain, axe, startI
   await p2.goto(U); await p2.waitForSelector("#lock:not([hidden])");
   await p2.evaluate(async ({ PASS, STORE }) => {
     const old = { schema: 2, settings: { encrypt: true, retentionDays: 30, autoDelete: false, lockOnLeave: true, cloudEnabled: false }, activeStudyId: "a",
-      studies: [{ id: "a", name: "Estudio Demo A · Línea X", segments: [], questions: [] }, { id: "b", name: "Estudio Demo B · Feria", segments: [], questions: [] }, { id: "s-real", name: "Estudio real", segments: [], questions: [] }],
+      studies: [{ id: "a", name: "Estudio Demo A · Línea X", segments: [], questions: [] }, { id: "b", name: "Estudio Demo B · Mercado", segments: [], questions: [] }, { id: "s-real", name: "Estudio real", segments: [], questions: [] }],
       interviews: [{ id: "e0417", studyId: "a", code: "E-0417", notes: [], tags: [], audio: [], photos: [], videos: [], consent: {} }, { id: "e-real", studyId: "b", code: "P1", notes: [], tags: [], audio: [], photos: [], videos: [], consent: {} }],
       batches: [{ id: "l1", studyId: "a" }], observations: [], draft: null };
     const enc = new TextEncoder(); const salt = crypto.getRandomValues(new Uint8Array(16)); const iv = crypto.getRandomValues(new Uint8Array(12));

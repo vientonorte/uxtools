@@ -953,7 +953,7 @@ test('Campo nunca borra su almacén (sin removeItem ni clear)', function () {
 test('Campo v3 quita Estudio Demo A/B solo si no tiene datos reales', function () {
   var a = campoSrc.indexOf('function dropDemo'); var b = campoSrc.indexOf('// Antes de reescribir');
   var ctx = {}; vm.runInNewContext(campoSrc.slice(a, b) + ';this.dropDemo=dropDemo;', ctx);
-  var st = { activeStudyId: 'a', studies: [{ id: 'a', name: 'Estudio Demo A · Línea X' }, { id: 'b', name: 'Estudio Demo B · Feria' }, { id: 's1', name: 'Real' }],
+  var st = { activeStudyId: 'a', studies: [{ id: 'a', name: 'Estudio Demo A · Línea X' }, { id: 'b', name: 'Estudio Demo B · Mercado' }, { id: 's1', name: 'Real' }],
     interviews: [{ id: 'e0417', code: 'E-0417', studyId: 'a' }, { id: 'e9', code: 'P1', studyId: 'b' }], batches: [{ id: 'l1', studyId: 'a' }], draft: null };
   ctx.dropDemo(st);
   assert.deepStrictEqual(st.studies.map(function (x) { return x.id; }), ['b', 's1']);

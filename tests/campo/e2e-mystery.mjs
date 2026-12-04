@@ -1,5 +1,5 @@
 // Ítem M · Mystery shopper (Figma 290:27) + upgrade v3 → v4 sin pérdida.
-// Datos de EJEMPLO rotulados: ningún dato real de entrevistados.
+// Datos de EJEMPLO rotulados: ningún dato real de participantes.
 export async function run({ fresh, unlock, ok, wait, noPlain, axe, PASS, SENT, STORE, U }) {
   const { ctx, page } = await fresh();
   await page.goto(U); await page.waitForSelector("#lock:not([hidden])");
@@ -7,7 +7,7 @@ export async function run({ fresh, unlock, ok, wait, noPlain, axe, PASS, SENT, S
     schema: 3,
     settings: { encrypt: true, retentionDays: 30, autoDelete: false, lockOnLeave: true, cloudEnabled: false },
     activeStudyId: "s-ej",
-    studies: [{ id: "s-ej", name: "EJEMPLO Maas v3", scriptReady: true, segments: [{ id: "jovenes", label: "Jóvenes · Estudio", quota: 3, done: 1 }], questions: [] }],
+    studies: [{ id: "s-ej", name: "EJEMPLO Mercado v3", scriptReady: true, segments: [{ id: "jovenes", label: "Jóvenes · Estudio", quota: 3, done: 1 }], questions: [] }],
     interviews: [{ id: "e-ej", studyId: "s-ej", code: "EJ-P1", number: "01", segmentId: "jovenes", contact: "", savedAt: Date.now(), consent: { participate: true, audio: true, photos: false, cloud: false }, notes: [{ t: "01:00", text: SENT }], tags: [], audio: [], photos: [], videos: [] }],
     batches: [{ id: "b-ej", studyId: "s-ej", name: "Hoy", goal: 3, done: 1 }],
     observations: [{ id: "obs-ej", code: "OBS-29-10-EJE-1", lugar: "EJEMPLO lugar", when: "2026-10-29T10:00", franja: "punta", clima: "", corte: false, tema: "recarga", vi: "EJEMPLO fila en tótem", supongo: "", porPreguntar: false, traba: "", ayuda: "", foto: "", pistas: [], savedAt: Date.now() }],
@@ -28,7 +28,7 @@ export async function run({ fresh, unlock, ok, wait, noPlain, axe, PASS, SENT, S
   await page.reload(); await unlock(page);
   ok("mystery", "upgrade v3→v4 · copia previa intacta", (await page.evaluate((k) => localStorage.getItem(k + ".antes-de-migrar"), STORE)) === before);
   await page.evaluate(() => { location.hash = "#/estudios"; }); await wait(page);
-  ok("mystery", "upgrade · estudio sigue", (await page.textContent("main")).includes("EJEMPLO Maas v3"));
+  ok("mystery", "upgrade · estudio sigue", (await page.textContent("main")).includes("EJEMPLO Mercado v3"));
   await page.evaluate(() => { location.hash = "#/observacion"; }); await wait(page);
   ok("mystery", "upgrade · ficha de observación sigue", (await page.textContent("main")).includes("OBS-29-10-EJE-1"));
   await page.evaluate(() => { location.hash = "#/evidencias?study=s-ej"; }); await wait(page);
@@ -54,7 +54,7 @@ export async function run({ fresh, unlock, ok, wait, noPlain, axe, PASS, SENT, S
   await page.fill('input[name="mensaje"]', "EJEMPLO tarjeta no válida");
   await page.fill('textarea[name="sentir"]', "EJEMPLO me sentí apurado");
   await page.fill('textarea[name="pista"]', "EJEMPLO avisar saldo antes");
-  ok("mystery", "estudio Maas por defecto", (await page.inputValue('select[name="studyId"]')) === "s-ej");
+  ok("mystery", "estudio Mercado por defecto", (await page.inputValue('select[name="studyId"]')) === "s-ej");
   await page.check('input[name="salida"][value="MS-1"]');
   await page.fill('input[name="espera"]', "2");
   await page.fill('input[name="uso"]', "1.5");
@@ -69,7 +69,7 @@ export async function run({ fresh, unlock, ok, wait, noPlain, axe, PASS, SENT, S
   const list = await page.textContent("main");
   ok("mystery", "ficha guardada con código MS-AAAAMMDD-NN", /MS-\d{8}-01/.test(list), list.slice(0, 200));
   ok("mystery", "ficha muestra datos", list.includes("Medio de pago: QR") && list.includes("«EJEMPLO tarjeta no válida»"));
-  ok("mystery", "estudio, salida, total, saldo, foto y voz", list.includes("Estudio: EJEMPLO Maas v3 · Salida: MS-1") && list.includes("Tiempo total: 3.5 min") && list.includes("Foto N° 12") && list.includes("EJEMPLO-voz.m4a") && /Saldo: \$1\.?500 → \$800/.test(list), list.slice(0, 400));
+  ok("mystery", "estudio, salida, total, saldo, foto y voz", list.includes("Estudio: EJEMPLO Mercado v3 · Salida: MS-1") && list.includes("Tiempo total: 3.5 min") && list.includes("Foto N° 12") && list.includes("EJEMPLO-voz.m4a") && /Saldo: \$1\.?500 → \$800/.test(list), list.slice(0, 400));
   await page.evaluate(() => { location.hash = "#/evidencias?study=s-ej"; }); await wait(page);
   ok("mystery", "Evidencias muestra fichas mystery", (await page.textContent("main")).includes("Fichas mystery (1)"));
   await page.evaluate(() => { location.hash = "#/mystery"; }); await wait(page);

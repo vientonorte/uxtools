@@ -31,4 +31,4 @@ Secundarias: [G] entregables/2026-10-26_guia-mystery-shopper.docx (ficha, escena
 20. Bloqueo de clave: no indica mínimo 8 caracteres; separador «o usa tu clave» parece botón.
 
 ## Coincide con el método
-Salida MS-1..4, Escenario 1–8, Afluencia, Clima, Espera/Uso/Total auto, Nº intentos, Mensaje literal, Ayuda por rol (no nombre) [D p11], Saldo antes/después, Lo que sentí, Pista para MaaS [G].
+Salida MS-1..4, Escenario 1–8, Afluencia, Clima, Espera/Uso/Total auto, Nº intentos, Mensaje literal, Ayuda por rol (no nombre) [D p11], Saldo antes/después, Lo que sentí, Pista para Mercado [G].

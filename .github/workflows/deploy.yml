@@ -85,6 +85,11 @@ jobs:
       - name: Block deploy if dist has denied tokens
         run: node scripts/qa-no-pii.mjs dist
 
+      - name: Block deploy if published output has study markers
+        env:
+          STUDY_MARKERS: ${{ secrets.STUDY_MARKERS }}
+        run: node scripts/check-study-markers.cjs
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

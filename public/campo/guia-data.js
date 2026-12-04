@@ -1,8 +1,7 @@
-// Guía de observación contextual v3 · FRUTA · Maas Chile (entregable 08, aprobada por el equipo).
+// Guía de observación de ejemplo (genérica, sin datos de estudios reales).
 // Participantes anonimizados con códigos P1…P11.
-// Texto tomado del entregable 2026-10-26_guia-observacion-v3.docx. No agregar contenido.
 export const GUIA = {
-  title: "Guía de observación v3 · FRUTA · Maas Chile",
+  title: "Guía de observación de ejemplo",
   objetivo: "Conocer el espacio y entender cómo facilita o dificulta que las personas recarguen, paguen y continúen su viaje.",
   antes: [
     "Anotar lugar, día, hora y contexto.",
@@ -11,9 +10,9 @@ export const GUIA = {
     "Separar lo observado de lo supuesto: para saber cómo alguien quiere sentirse o ser visto, puede ser necesario preguntarle.",
   ],
   sesiones: [
-    { id: "S1", dia: "jue 29-10 (piloto)", hora: "07:00–09:00 punta mañana", recorrido: "Pajaritos (paradero 516 y Metro) → Los Héroes (trasbordo)", bloques: "Bloques 2 y 3" },
+    { id: "S1", dia: "jue 29-10 (piloto)", hora: "07:00–09:00 punta mañana", recorrido: "Participante (paradero 516 y Metro) → Organizador (trasbordo)", bloques: "Bloques 2 y 3" },
     { id: "S2", dia: "vie 06-11", hora: "18:00–20:00 punta tarde", recorrido: "Estación Central + acceso Tren Nos → Unión Latinoamericana (boleterías)", bloques: "Bloques 1, 3 y 4" },
-    { id: "S3", dia: "mié 11-11 (si da el tiempo)", hora: "20:00–22:00 noche", recorrido: "Almacenes de Lo Prado y Maipú; paradero en Peñalolén Alto", bloques: "Bloques 1 y 4" },
+    { id: "S3", dia: "mié 11-11 (si da el tiempo)", hora: "20:00–22:00 noche", recorrido: "Almacenes del mercado y la zona sur; paradero en la comuna norte", bloques: "Bloques 1 y 4" },
   ],
   temas: [
     { n: 1, id: "recarga", name: "Recarga",
@@ -22,24 +21,24 @@ export const GUIA = {
         ["Dificultades al recargar", "Filas, tiempos de espera, equipos fuera de servicio y personas que necesitan ayuda."],
       ],
       vimos: [
-        "Video 6 (23-oct): pasajeros esperando en las boleterías de Unión Latinoamericana.",
+        "Video 6 (23-oct): participantes esperando en las boleterías del mercado.",
         "P1 (23 oct): tótems que fallan; P2 (21 oct) prefiere «la segura con la cajera».",
-        "P3 (20 oct): en Peñalolén Alto casi no hay puntos de recarga; pasó al QR.",
-        "P4 (23 oct) y P5 (23 oct): recarga en el almacén del barrio, también de emergencia.",
+        "P3 (20 oct): en mercado alto casi no hay puntos de recarga; pasó al QR.",
+        "P1 (23 oct) y P2 (23 oct): recarga en el almacén del barrio, también de emergencia.",
       ],
-      donde: "Boleterías y tótems de Unión Latinoamericana · almacenes con recarga en Lo Prado y Maipú · Peñalolén Alto (dónde no hay puntos) · tótem de Metro U. de Chile (P6 (22 oct)).",
+      donde: "Boleterías y tótems de organización genérica · almacenes con recarga en lugar concreto A y lugar concreto B · lugar concreto C (dónde no hay puntos) · tótem de transporte público (P6 (22 oct)).",
       cuando: "Punta mañana 07:00–09:00 (filas antes de entrar) y noche 20:00–22:00 (boleterías cerradas o con menos personal: a confirmar antes de usar).",
       pista: "OE1: la recarga como freno. ¿Qué parte del tiempo se va en la fila y en equipos fuera de servicio?" },
     { n: 2, id: "movilidad", name: "Movilidad",
       items: [
         ["Conexiones entre transportes", "Medios para llegar y salir de las estaciones —bicicletas, buses, etc.— y recorridos a pie entre ellos."],
         ["Medios no formales", "Presencia y uso de otras alternativas de transporte."],
-        ["Continuidad del viaje", "Esperas, cruces o dificultades para pasar de un medio a otro."],
+        ["Continuidad del viaje", "Esperas, cruces o dificultades para pasar de un rol a otro."],
       ],
       vimos: [
         "P7 (23 oct): congestión y demora en el trasbordo de Los Héroes en hora punta.",
         "Obs. 23-oct: el corte por emergencia en Estación Central pasó carga del Metro a la micro.",
-        "Obs. 23-oct: fila larga en el paradero frente a Pajaritos (micro 516 + Metro, P8 (23 oct)).",
+        "Obs. 23-oct: fila larga en el paradero frente al rol de comercio (micro 516 + Metro, P8 (23 oct)).",
         "Medios no formales: sin evidencia propia aún.",
       ],
       donde: "Los Héroes (trasbordo L1–L2) · Pajaritos (paradero + Metro) · Estación Central y acceso a Tren Nos · Estación Tren Nos en San Bernardo (sin voces de campo).",
@@ -48,7 +47,7 @@ export const GUIA = {
     { n: 3, id: "comportamiento", name: "Comportamiento",
       items: [
         ["Aglomeraciones y flujos", "Formación de filas y cuellos de botella en accesos y torniquetes."],
-        ["Preparación", "Si las personas llegan con saldo, tarjeta o aplicación lista, o si se preparan al momento de pagar."],
+        ["Preparación", "Si los participantes llegan con saldo, tarjeta o aplicación lista, o si se preparan al momento de pagar."],
         ["Uso de la tecnología y validación", "Personas validando con bip!, QR de la app Red, QR de banco o tarjeta del banco sin contacto: cuánto demoran, si deben repetir, si el validador o la señal fallan y qué hacen cuando no pasa."],
         ["Qué necesitan hacer —funcional—", "Con qué pagan, cuánto demoran, si el pago funciona y cómo comprueban que resultó."],
         ["Cómo quieren ser vistas —social—", "Observar cómo reaccionan frente a otros cuando necesitan ayuda, el pago falla o hacen esperar a la fila."],
@@ -58,12 +57,12 @@ export const GUIA = {
       vimos: [
         "Trabajadora de control de pago (22 oct): en el control de pago de Av. M. A. Matta, casi todos pagan con bip! (~90 %, un solo testimonio).",
         "P9 (22 oct): QR de la app Red, espera y saldo poco claro.",
-        "Axial v2: celular expuesto al pagar (P10 (22 oct)); P11 (23 oct) relató asaltos en Estación Central.",
+        "Axial v2: celular expuesto al pagar (participante 10 (22 oct)); participante 11 (23 oct) relató asaltos en estación de metro.",
         "Evasión: sin evidencia propia aún; solo se observa.",
       ],
-      donde: "Torniquetes de Los Héroes y Estación Central · validadores de micro en Pajaritos (516) · paradero de Av. M. A. Matta.",
+      donde: "Torniquetes del Comprador y del Mercado · validadores de micro en el Mercado (516) · paradero de la Av. M. A. Matta.",
       cuando: "Punta mañana 07:00–09:00 (apuro) y noche 20:00–22:00 (seguridad y celular).",
-      pista: "OE1 y OE5: qué medio de pago falla o se demora más. OE3: cómo comprueban que el pago resultó." },
+      pista: "O1 y O5: qué medio de pago falla o se demora más. O3: cómo comprueban que el pago resultó." },
     { n: 4, id: "espacios", name: "Espacios",
       items: [
         ["Distribución y acceso", "Ubicación de máquinas, boleterías y torniquetes; facilidad para encontrarlos y acercarse."],
@@ -73,28 +72,28 @@ export const GUIA = {
       vimos: [
         "P11 (23 oct) supo del corte por el WhatsApp de Metro, no por un cartel.",
         "P4 (23 oct): el tótem queda lejos; recarga en el local.",
-        "Censo 2024 (fuente secundaria): Estación Central, la comuna con mayor uso de TP (68,7 %); falta contrastar con INE.",
+        "Censo 2024 (fuente secundaria): Estación Central, el rol genérico con mayor uso de TP (68,7 %); falta contrastar con organización.",
       ],
       donde: "Accesos de Estación Central y Unión Latinoamericana · almacenes de Lo Prado y Maipú · entorno de paraderos en Peñalolén Alto.",
-      cuando: "Valle 10:00–12:00 (se ve el espacio sin multitud) y noche 20:00–22:00 (qué sigue abierto).",
+      cuando: "Mercado 10:00–12:00 (se ve el espacio sin multitud) y noche 20:00–22:00 (qué sigue abierto).",
       pista: "OE3: dónde está la información y si se ve. OE5: dónde podría estar un punto de recarga o aviso." },
   ],
   etica: [
     "Consentimiento oral antes de cualquier pregunta; si dice que no, no se insiste.",
     "Sin rostros ni datos personales en fotos y notas; solo códigos.",
-    "Evasión: se observa sin identificar a nadie, sin fotografiar a la persona y sin intervenir.",
-    "Seguridad del equipo: no exponer el celular en andenes con riesgo de robo (P11 (23 oct)); trabajar en pareja de noche.",
-    "Permisos para fotografiar dentro de Metro, EFE o buses: a confirmar antes de usar.",
+    "Evasión: se observa sin identificar a nadie, sin fotografiar al participante y sin intervenir.",
+    "Seguridad del equipo: no exponer el celular en andenes con riesgo de robo (participante 11 (23 oct)); trabajar en pareja de noche.",
+    "Permisos para fotografiar dentro de transporte público, agencia de noticias o vehículos: a confirmar antes de usar.",
   ],
   puntos: [
-    "Pajaritos (paradero 516 y Metro)",
-    "Los Héroes (trasbordo L1–L2)",
-    "Estación Central y acceso a Tren Nos",
-    "Unión Latinoamericana (boleterías y tótems)",
-    "Metro U. de Chile (tótem)",
-    "Av. M. A. Matta (paradero y control de pago)",
-    "Almacenes de Lo Prado y Maipú",
-    "Peñalolén Alto (paraderos)",
-    "Estación Tren Nos en San Bernardo",
+    "Trabajador de temporada (paradero 516 y Metro)",
+    "El Comprador (trasbordo L1–L2)",
+    "Mercado y acceso a Tren Nos",
+    "Organización (boleterías y tótems)",
+    "Organización (tótem)",
+    "Av. Mercado Anónimo (paradero y control de pago)",
+    "Almacenes del mercado y la zona",
+    "Mercado (paraderos)",
+    "Estación Tren Nos en Mercado",
   ],
 };

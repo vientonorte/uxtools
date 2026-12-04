@@ -42,3 +42,8 @@ jobs:
 
       - name: Shipped bundle has no denied tokens
         run: npm run qa:no-pii
+
+      - name: Published output has no study markers
+        env:
+          STUDY_MARKERS: ${{ secrets.STUDY_MARKERS }}
+        run: node scripts/check-study-markers.cjs

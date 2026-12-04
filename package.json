@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx",
     "qa:no-pii": "node scripts/qa-no-pii.mjs dist",
-    "qa:no-pii:fixture": "node scripts/qa-no-pii.mjs --self-test"
+    "qa:no-pii:fixture": "node scripts/qa-no-pii.mjs --self-test",
+    "qa:study-markers": "node scripts/check-study-markers.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

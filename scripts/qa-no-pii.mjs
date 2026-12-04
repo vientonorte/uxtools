@@ -74,7 +74,7 @@ function digitsOnly(value) {
   return value.replace(/\D/g, '');
 }
 
-function isAllowlisted(digits, allowlist) {
+export function isAllowlisted(digits, allowlist) {
   if (!allowlist || allowlist.size === 0) return false;
   if (allowlist.has(digits)) return true;
   const country = digits.match(/^56(9\d{8})$/);
@@ -269,7 +269,10 @@ export function selfTest() {
         throw new Error(`allowlist debía ignorar la fixture: ${label}`);
       }
     }
-    if (findPhoneLeaks('tel:+56922222222', SYNTHETIC_PHONE_ALLOWLIST).length === 0) {
+    // Teléfono sintético (fuera de la allowlist) armado en runtime para que
+    // el fuente no deje un móvil chileno contiguo que el guard del árbol contaría.
+    const outsideAllowlistPhone = ['56', '9', '2'.repeat(8)].join('');
+    if (findPhoneLeaks('tel:' + outsideAllowlistPhone, SYNTHETIC_PHONE_ALLOWLIST).length === 0) {
       throw new Error('un número fuera de la allowlist debía fallar');
     }
 
@@ -316,7 +319,7 @@ export function selfTest() {
     expectOutside('chunk anidado fuera de assets/', 'assets/nested/Instafotos-nested.js', brandText);
     expectOutside('extensión distinta', 'assets/Instafotos-fixture.mjs', brandText);
 
-    writeFileSync(chunk, `${brandText}\ntel:+56922222222\n`);
+    writeFileSync(chunk, `${brandText}\ntel:${outsideAllowlistPhone}\n`);
     const withPhone = scanDist(dir, new Set());
     if (!withPhone.hits.some((hit) => hit.includes('Instafotos-fixture.js') && hit.includes('phone:'))) {
       throw new Error('un teléfono dentro de Instafotos debía fallar');
