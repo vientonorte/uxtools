@@ -501,4 +501,44 @@ module.exports = function register(test, section, root) {
     assert.strictEqual(session.localStorage.getItem(QA), before);
     assert.strictEqual(session.byId('lock-export-pass').value, '');
   });
+
+  test('campo-qa: una ficha mystery se adopta con el candado cerrado y el formulario viejo no la pisa', async function () {
+    var prep = await boot(root);
+    var api = prep.sandbox.__campoRecover;
+    var payload = {
+      kind: 'campo-respaldo', version: 1, schema: 4,
+      studies: [{ id: 'demo-norte', name: 'Población Demo Norte', segments: [], questions: [] }],
+      interviews: [], batches: [], observations: [],
+      mystery: [{ id: 'ms-demo', espera: '5', uso: '1' }],
+    };
+    var shaped = api.stateFromExport(payload);
+    assert.strictEqual(shaped.mystery[0].studyId, 'demo-norte');
+    var good = JSON.stringify(await api.encryptJSON(payload, 'clave-archivo-demo-2026'));
+    var session = await boot(root);
+    session.byId('lock-export-file').files = [fileWith(good)];
+    session.byId('lock-export-pass').value = 'clave-archivo-demo-2026';
+    await fire(session.byId('lock-export'), 'submit');
+    assert.strictEqual(session.byId('lock-form').hidden, true);
+    assert.strictEqual(session.byId('lock-passkey').hidden, true);
+    session.byId('lock-pass').value = 'clave-nueva-qa-2026';
+    session.byId('lock-again').value = 'clave-nueva-qa-2026';
+    await fire(session.byId('lock-form'), 'submit');
+    assert.strictEqual(session.localStorage.getItem(QA), null);
+    assert.ok(session.byId('lock-error').textContent.includes('archivo abierto'));
+    assert.strictEqual(session.byId('lock-adopt').hidden, false);
+    await fire(session.byId('lock-adopt-cancel'), 'click');
+    assert.strictEqual(session.byId('lock-adopt').hidden, true);
+    assert.strictEqual(session.byId('lock-form').hidden, false);
+    assert.strictEqual(session.localStorage.getItem(QA), null);
+    session.byId('lock-export-file').files = [fileWith(good)];
+    session.byId('lock-export-pass').value = 'clave-archivo-demo-2026';
+    await fire(session.byId('lock-export'), 'submit');
+    session.byId('lock-adopt-pass').value = 'investigador-nuevo-2026';
+    session.byId('lock-adopt-again').value = 'investigador-nuevo-2026';
+    await fire(session.byId('lock-adopt-form'), 'submit');
+    var opened = await session.sandbox.__campoRecover.decryptJSON(JSON.parse(session.localStorage.getItem(QA)), 'investigador-nuevo-2026');
+    assert.strictEqual(opened.studies[0].name, 'Población Demo Norte');
+    assert.strictEqual(opened.mystery[0].id, 'ms-demo');
+    assert.strictEqual(opened.mystery[0].studyId, 'demo-norte');
+  });
 };

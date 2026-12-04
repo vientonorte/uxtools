@@ -491,8 +491,19 @@ function showAdopt(data) {
   if (err) err.textContent = "";
   if ($("lock-adopt-pass")) $("lock-adopt-pass").value = "";
   if ($("lock-adopt-again")) $("lock-adopt-again").value = "";
+  if ($("lock-form")) $("lock-form").hidden = true;
+  if ($("lock-passkey")) $("lock-passkey").hidden = true;
+  if ($("lock-or")) $("lock-or").hidden = true;
   const adopt = $("lock-adopt");
   if (adopt) adopt.hidden = false;
+}
+
+function restoreLockActions() {
+  let pk = false;
+  try { pk = isPasskeyBlob(JSON.parse(localStorage.getItem(STORE) || "null")); } catch { pk = false; }
+  if ($("lock-form")) $("lock-form").hidden = lockMode === "unlock" && pk;
+  if ($("lock-passkey")) $("lock-passkey").hidden = !hasWebAuthn() || (lockMode === "unlock" && !pk);
+  if ($("lock-or") && $("lock-passkey") && $("lock-form")) $("lock-or").hidden = $("lock-passkey").hidden || $("lock-form").hidden;
 }
 
 async function adoptWith(newKey) {
@@ -1842,7 +1853,10 @@ function msTotal(m) {
   return typeof m.espera === "number" && typeof m.uso === "number" ? Math.round((m.espera + m.uso) * 100) / 100 : typeof m.espera === "number" ? m.espera : typeof m.uso === "number" ? m.uso : null;
 }
 function defaultMsStudy(st) {
-  return (st.studies.find((x) => /maas/i.test(x.name || "")) || studyById(st.activeStudyId) || st.studies[0] || {}).id || "";
+  const list = Array.isArray(st && st.studies) ? st.studies : [];
+  const named = list.find((x) => x && /maas/i.test(x.name || ""));
+  const byId = list.find((x) => x && x.id === st.activeStudyId);
+  return (named || byId || list[0] || {}).id || "";
 }
 // Normaliza fichas mystery (aditivo e idempotente): texto → número; si no se puede, el original queda en *_raw.
 // Nunca borra campos ni fichas. Devuelve true si cambió algo.
@@ -2200,6 +2214,10 @@ async function finishUnlock() {
 
 $("lock-passkey").addEventListener("click", async () => {
   $("lock-error").textContent = "";
+  if (pendingExport) {
+    $("lock-error").textContent = "Hay un archivo abierto.\nProtégelo abajo, o cancela para volver al candado.";
+    return;
+  }
   try {
     if (lockMode !== "unlock") {
       if (lockMode === "setup" && !setupMayReplace()) return;
@@ -2228,6 +2246,10 @@ $("lock-passkey").addEventListener("click", async () => {
 
 $("lock-form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (pendingExport) {
+    $("lock-error").textContent = "Hay un archivo abierto.\nProtégelo abajo, o cancela para volver al candado.";
+    return;
+  }
   const pass = $("lock-pass").value;
   if (lockMode !== "unlock") {
     if (pass.length < 8 || pass !== $("lock-again").value) {
@@ -2390,6 +2412,20 @@ if (adoptForm) {
     } catch {
       if (err) err.textContent = "No se pudo proteger el estudio.\nEl cofre de este teléfono sigue igual.";
     }
+  });
+}
+
+const adoptCancel = $("lock-adopt-cancel");
+if (adoptCancel) {
+  adoptCancel.addEventListener("click", () => {
+    pendingExport = null;
+    const adopt = $("lock-adopt");
+    if (adopt) adopt.hidden = true;
+    const err = $("lock-adopt-error");
+    if (err) err.textContent = "";
+    restoreLockActions();
+    const lockErr = $("lock-error");
+    if (lockErr) lockErr.textContent = "";
   });
 }
 
