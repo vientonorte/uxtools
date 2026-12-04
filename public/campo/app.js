@@ -1253,7 +1253,7 @@ function ul(items) {
 }
 
 function screenGuia() {
-  head("Campo", "Guía de observación", "v3 · FRUTA · Maas Chile");
+  head("Campo", "Guía de observación", "v3 · ejemplo");
   const box = h("div");
   box.append(h("p", { class: "notice", text: `Objetivo: ${GUIA.objetivo}` }));
   box.append(button("Crear ficha de observación", { "data-go": "#/observacion/nueva" }));
@@ -1272,7 +1272,7 @@ function screenGuia() {
       h("h3", { text: "Qué ya vimos" }), ul(t.vimos),
       h("h3", { text: "Dónde observarlo" }), h("p", { text: t.donde }),
       h("h3", { text: "Cuándo" }), h("p", { text: t.cuando }),
-      h("h3", { text: "Pista para Maas" }), h("p", { text: t.pista }),
+      h("h3", { text: "Pista para el estudio" }), h("p", { text: t.pista }),
     ]));
   }
   box.append(fold("Ética de observación", [ul(GUIA.etica)]));
@@ -1297,7 +1297,7 @@ function screenObsLista() {
       o.traba ? h("p", { text: `Traba: ${o.traba}` }) : null,
       o.ayuda ? h("p", { text: `Ayuda: ${o.ayuda}` }) : null,
       o.foto ? h("p", { text: `Foto N° ${o.foto}` }) : null,
-      o.pistas?.length ? h("p", { text: `Pista para Maas: ${o.pistas.join(", ")}` }) : null,
+      o.pistas?.length ? h("p", { text: `Pista para el estudio: ${o.pistas.join(", ")}` }) : null,
       button("Editar ficha", { class: "secondary", "data-go": `#/observacion/nueva?id=${o.id}`, "aria-label": `Editar ficha ${o.code}` }),
     ]));
   }
@@ -1441,7 +1441,7 @@ function screenObsNueva(editId) {
     field("Qué ayuda (una línea)", input({ type: "text", name: "ayuda" })),
     field("Foto · número de referencia (sin rostros)", input({ type: "text", name: "foto", inputmode: "numeric" })),
     h("fieldset", { class: "card" }, [
-      h("legend", { text: "Pista para Maas" }),
+      h("legend", { text: "Pista para el estudio" }),
       ...OBS_PISTAS.map(([v, l]) => h("label", { class: "check" }, [input({ type: "checkbox", name: "pista", value: v }), h("span", { text: l })])),
     ]),
   );
@@ -1524,7 +1524,7 @@ function screenObsNueva(editId) {
   paint(box);
 }
 
-// ---- Mystery shopper (Guía 05 · FRUTA · Maas Chile, Figma 290:27) ----
+// ---- Mystery shopper (Guía 05) ----
 // Una ficha por escenario. Se guarda en state.mystery, aparte de las fichas de observación.
 const MS_ESCENARIOS = [
   ["1", "Recargar en tótem", "Tiempo de espera y de uso · intentos · mensajes de error · si el tótem funcionaba"],
@@ -1540,16 +1540,16 @@ const MS_MEDIOS = [["bip", "bip!"], ["qr", "QR"], ["tarjeta", "Tarjeta bancaria"
 const MS_TEXT = ["punto", "puntoOtro", "obs", "when", "escenario", "medio", "afluencia", "clima", "intentos", "mensaje", "ayuda", "medir", "sentir", "pista", "studyId", "salida", "foto"];
 const MS_NUM = { espera: "min", uso: "min", saldoIni: "clp", saldoFin: "clp" };
 const MS_FIELDS = [...MS_TEXT, ...Object.keys(MS_NUM)];
-// P0 QA 29-oct: «Punto» usa códigos de lugar. Fuentes: deck Proceso «Dónde se reparten los QR» (12 puntos),
-// points.json del afiche (MAT y códigos nuevos por lugar real CMO…IRZ) y PLAN-OBS-CONTEXTUAL 28-oct (PEN, NOS).
+// «Punto» usa códigos de lugar de observación.
+// Puntos de observación de ejemplo (código, nombre genérico).
 const MS_PUNTOS = [
-  ["GEN", "General (sin punto)"], ["LLE", "Los Leones (L1/L6)"], ["UCA", "Universidad Católica (L1)"],
-  ["UCH", "Universidad de Chile (L1/L3)"], ["LHE", "Los Héroes (L1/L2)"], ["ECE", "Estación Central (L1 + Tren Nos)"],
-  ["BAQ", "Baquedano (L1/L5)"], ["ULA", "Unión Latinoamericana (L1)"], ["LRE", "Las Rejas (L1)"],
-  ["PAJ", "Pajaritos (L1 + paradero)"], ["SPA", "San Pablo (L1/L5)"], ["PMA", "Plaza de Maipú (L5)"],
-  ["MAT", "Av. Matta, control de pago (L3)"], ["PEN", "Peñalolén Alto, paraderos"], ["NOS", "Estación Tren Nos, San Bernardo"],
-  ["CMO", "Compañía de Jesús con Morandé"], ["PZA", "Plaza de Armas"], ["PBU", "Parque Bustamante"],
-  ["BEA", "Bellas Artes"], ["SIS", "Santa Isabel"], ["IRZ", "Irarrázaval"],
+  ["GEN", "Punto de observación 1"], ["LLE", "Punto de observación 2"], ["UCA", "Punto de observación 3"],
+  ["UCH", "Punto de observación 4"], ["LHE", "Punto de observación 5"], ["ECE", "Punto de observación 6"],
+  ["BAQ", "Punto de observación 7"], ["ULA", "Punto de observación 8"], ["LRE", "Punto de observación 9"],
+  ["PAJ", "Punto de observación 10"], ["SPA", "Punto de observación 11"], ["PMA", "Punto de observación 12"],
+  ["MAT", "Punto de observación 13"], ["PEN", "Punto de observación 14"], ["NOS", "Punto de observación 15"],
+  ["CMO", "Punto de observación 16"], ["PZA", "Punto de observación 17"], ["PBU", "Punto de observación 18"],
+  ["BEA", "Punto de observación 19"], ["SIS", "Punto de observación 20"], ["IRZ", "Punto de observación 21"],
 ];
 const MS_SALIDAS = [["MS-1", "MS-1 · Jue 30-oct · escenarios 1, 2, 7"], ["MS-2", "MS-2 · Mar 4-nov · escenarios 4, 5, 6"], ["MS-3", "MS-3 · Jue 6-nov · escenarios 3, 6"], ["MS-4", "MS-4 · Si hay corte anunciado · escenario 8"]];
 
@@ -1575,7 +1575,7 @@ function msTotal(m) {
   return typeof m.espera === "number" && typeof m.uso === "number" ? Math.round((m.espera + m.uso) * 100) / 100 : typeof m.espera === "number" ? m.espera : typeof m.uso === "number" ? m.uso : null;
 }
 function defaultMsStudy(st) {
-  return (st.studies.find((x) => /maas/i.test(x.name || "")) || studyById(st.activeStudyId) || st.studies[0] || {}).id || "";
+  return (studyById(st.activeStudyId) || st.studies[0] || {}).id || "";
 }
 // Normaliza fichas mystery (aditivo e idempotente): texto → número; si no se puede, el original queda en *_raw.
 // Nunca borra campos ni fichas. Devuelve true si cambió algo.
@@ -1654,7 +1654,7 @@ function screenMsLista() {
       m.audio?.length ? h("p", { text: `Nota de voz: ${m.audio.map((a) => a.name).join(", ")}` }) : null,
       m.intentos || m.mensaje ? h("p", { text: `Intentos: ${m.intentos || "—"} · Mensaje: ${m.mensaje ? `«${m.mensaje}»` : "—"}` }) : null,
       m.sentir ? h("p", { text: `Lo que sentí: ${m.sentir}` }) : null,
-      m.pista ? h("p", { text: `Pista para Maas: ${m.pista}` }) : null,
+      m.pista ? h("p", { text: `Pista para el estudio: ${m.pista}` }) : null,
       button("Editar ficha", { class: "secondary", "data-go": `#/mystery/nueva?id=${m.id}`, "aria-label": `Editar ficha ${m.code}` }),
     ]));
   }
@@ -1737,7 +1737,7 @@ function screenMsNueva(editId) {
     msAudioBtn, h("p", { class: "meta", text: "Graba con Notas de voz, solo tu voz.\nAquí se anota solo el nombre y el tamaño del clip." }), msAudioList, msAudioInput,
     field("Qué mediste (lo propio del escenario)", area("medir")),
     field("Lo que sentí (una frase en primera persona)", area("sentir", null, true)),
-    field("Pista para Maas · ¿qué resolvería la app aquí?", area("pista")),
+    field("Pista para el estudio · ¿qué resolvería la app aquí?", area("pista")),
   );
   const err = h("p", { class: "error", role: "alert", id: "ms-error" });
   punto.setAttribute("aria-describedby", "ms-error");

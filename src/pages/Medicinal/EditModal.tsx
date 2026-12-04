@@ -118,7 +118,7 @@ export function EditModal({ data, onSave, onClose }: EditModalProps) {
                 type="text"
                 value={form.rut}
                 onChange={(e) => update('rut', e.target.value)}
-                placeholder="12.345.678-9"
+                placeholder="RUT con guion"
                 inputMode="numeric"
                 autoComplete="off"
               />
