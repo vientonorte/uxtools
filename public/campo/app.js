@@ -134,13 +134,46 @@ function dropDemo(st) {
   if (drop.has(st.activeStudyId)) st.activeStudyId = st.studies[0]?.id || "";
 }
 
-// Antes de reescribir datos de una versión anterior, deja la copia cifrada original aparte.
-let backupDone = false; // una sola copia por apertura: la más antigua
+// Antes de reescribir el cofre, deja una copia cifrada. No pisa una copia ya
+// guardada: si BACKUP existe, escribe BACKUP.<ISO>. backupDone solo pasa a
+// true cuando la copia se leyó de vuelta y es igual al original.
+let backupDone = false;
+const BACKUP_FAIL = "No se pudo guardar una copia del cofre.\nNo se cambió nada.";
+function alreadyBackedUp(raw) {
+  if (localStorage.getItem(BACKUP) === raw) return true;
+  const total = localStorage.length || 0;
+  for (let i = 0; i < total; i += 1) {
+    const key = localStorage.key(i);
+    if (key && key.indexOf(BACKUP + ".") === 0 && localStorage.getItem(key) === raw) return true;
+  }
+  return false;
+}
+function freshBackupSlot(raw) {
+  if (alreadyBackedUp(raw)) return null;
+  if (localStorage.getItem(BACKUP) == null) return BACKUP;
+  const stamp = new Date().toISOString();
+  let key = BACKUP + "." + stamp;
+  let n = 0;
+  while (localStorage.getItem(key) != null) {
+    n += 1;
+    key = BACKUP + "." + stamp + "." + n;
+  }
+  return key;
+}
 function keepBackup() {
-  if (backupDone) return;
-  backupDone = true;
   const raw = localStorage.getItem(STORE);
-  if (raw) localStorage.setItem(BACKUP, raw);
+  if (!raw) return true;
+  const slot = freshBackupSlot(raw);
+  if (slot) {
+    try {
+      localStorage.setItem(slot, raw);
+    } catch {
+      return false;
+    }
+    if (localStorage.getItem(slot) !== raw) return false;
+  }
+  backupDone = true;
+  return true;
 }
 
 async function upgrade() {
@@ -148,7 +181,7 @@ async function upgrade() {
   state = res.state;
   const msChanged = state && typeof state === "object" ? normalizeMystery(state) : false;
   if (res.changed || msChanged) {
-    keepBackup();
+    if (!keepBackup()) return;
     await persist();
   }
 }
@@ -279,8 +312,15 @@ function isPasskeyBlob(blob) {
   return blob?.kdf === "WEBAUTHN-PRF-HKDF-SHA256";
 }
 
+function kdfIterations(blob) {
+  const n = Number(blob && blob.iter);
+  const iter = Number.isFinite(n) && n > 0 ? Math.floor(n) : LEGACY_ITER;
+  if (iter < 100000 || iter > 2000000) throw new Error("bad-iter");
+  return iter;
+}
+
 async function decryptJSON(blob, pass) {
-  const aes = await derive(pass, unb64(blob.salt), Number(blob.iter) || LEGACY_ITER);
+  const aes = await derive(pass, unb64(blob.salt), kdfIterations(blob));
   const clear = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: unb64(blob.iv) },
     aes,
@@ -298,11 +338,18 @@ function isCampoExport(data) {
   return BACKUP_KINDS.some((k) => Array.isArray(data[k]));
 }
 
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+
+function studiesAreRecords(data) {
+  if (!data || !Array.isArray(data.studies)) return true;
+  return data.studies.every((row) => !!row && typeof row === "object" && !Array.isArray(row));
+}
+
 function stateFromExport(data) {
+  if (!studiesAreRecords(data)) throw new Error("bad-file");
   const next = seed();
   for (const k of BACKUP_KINDS) next[k] = Array.isArray(data[k]) ? JSON.parse(JSON.stringify(data[k])) : [];
   for (const study of next.studies) {
-    if (!study || typeof study !== "object") continue;
     if (!Array.isArray(study.segments)) study.segments = [];
     if (!Array.isArray(study.questions)) study.questions = [];
   }
@@ -322,8 +369,11 @@ async function readExportText(text, fileKey) {
     throw new Error("bad-file");
   }
   let data;
-  try { data = await decryptJSON(blob, fileKey); } catch { throw new Error("bad-key"); }
-  if (!isCampoExport(data)) throw new Error("bad-file");
+  try { data = await decryptJSON(blob, fileKey); } catch (error) {
+    if (String(error && error.message) === "bad-iter") throw error;
+    throw new Error("bad-key");
+  }
+  if (!isCampoExport(data) || !studiesAreRecords(data)) throw new Error("bad-file");
   return data;
 }
 
@@ -459,7 +509,10 @@ async function adoptWith(newKey) {
     $("lock-adopt-error").textContent = "El archivo se abrió, pero no se pudo usar como estudio.\nEl cofre de este teléfono sigue igual.";
     return false;
   }
-  if (existing) keepBackup();
+  if (existing && !keepBackup()) {
+    $("lock-adopt-error").textContent = BACKUP_FAIL;
+    return false;
+  }
   key = newKey;
   state = next;
   try {
@@ -476,7 +529,9 @@ async function adoptWith(newKey) {
   return true;
 }
 
-globalThis.__campoRecover = { readExportText, stateFromExport, isCampoExport, passkeyErrorName, encryptJSON, decryptJSON, diagText };
+if (globalThis.__campoTest) {
+  globalThis.__campoRecover = { readExportText, stateFromExport, isCampoExport, passkeyErrorName, encryptJSON, decryptJSON, diagText, keepBackup };
+}
 
 async function load() {
   const raw = localStorage.getItem(STORE);
@@ -1571,7 +1626,7 @@ function screenRespaldo() {
   });
   const im = h("form", { id: "respaldo-import" });
   const file = input({ type: "file", name: "file", accept: ".json,application/json" });
-  const ipass = input({ type: "password", name: "ipass", autocomplete: "current-password" });
+  const ipass = input({ type: "password", name: "ipass", autocomplete: "off" });
   const ierr = h("p", { class: "error", role: "alert", id: "import-error" });
   ipass.setAttribute("aria-describedby", "import-error");
   im.append(h("section", { class: "card" }, [
@@ -1585,21 +1640,28 @@ function screenRespaldo() {
   im.addEventListener("submit", async (event) => {
     event.preventDefault();
     const f = file.files && file.files[0];
+    const importKey = ipass.value;
+    ipass.value = "";
     if (!f) { ierr.textContent = "Elige un archivo de respaldo."; return; }
+    if (typeof f.size === "number" && f.size > MAX_IMPORT_BYTES) {
+      ierr.textContent = "El archivo es demasiado grande (máximo 20 MB).";
+      return;
+    }
     let data;
     try {
       const blob = JSON.parse(await f.text());
-      data = blob && blob.enc ? await decryptJSON(blob, ipass.value) : blob;
+      data = blob && blob.enc ? await decryptJSON(blob, importKey) : blob;
     } catch {
-      ierr.textContent = "No se pudo abrir el archivo. Revisa la clave.";
+      ierr.textContent = "No se pudo abrir el archivo. Revisa la clave del archivo.";
       return;
     }
     if (!data || !BACKUP_KINDS.some((k) => Array.isArray(data[k]))) { ierr.textContent = "El archivo no tiene fichas ni lotes."; return; }
-    keepBackup();
+    if (!studiesAreRecords(data)) { ierr.textContent = "El archivo tiene un estudio que no se puede leer. No se importó nada."; return; }
+    if (!keepBackup()) { ierr.textContent = BACKUP_FAIL; return; }
     const added = mergeBackup(state, data);
     normalizeMystery(state);
     await persist();
-    ierr.textContent = ""; ipass.value = "";
+    ierr.textContent = "";
     say(`Importado: ${added.observations} fichas, ${added.mystery} mystery, ${added.batches} lotes, ${added.studies} estudios, ${added.interviews} registros.`, "Importado ✓");
     render();
   });
@@ -2141,8 +2203,11 @@ $("lock-passkey").addEventListener("click", async () => {
   try {
     if (lockMode !== "unlock") {
       if (lockMode === "setup" && !setupMayReplace()) return;
+      if (lockMode === "setup" && localStorage.getItem(STORE) && !keepBackup()) {
+        $("lock-error").textContent = BACKUP_FAIL;
+        return;
+      }
       key = await makePasskeyKey();
-      if (lockMode === "setup" && localStorage.getItem(STORE)) keepBackup();
       state = lockMode === "migrate" ? migrate(pendingPlain).state : seed();
       pendingPlain = null;
       state.settings.encrypt = true;
@@ -2170,8 +2235,15 @@ $("lock-form").addEventListener("submit", async (event) => {
       return;
     }
     if (lockMode === "setup" && !setupMayReplace()) return;
+    if (lockMode === "setup" && localStorage.getItem(STORE) && !keepBackup()) {
+      $("lock-pass").value = "";
+      $("lock-again").value = "";
+      $("lock-error").textContent = BACKUP_FAIL;
+      return;
+    }
     key = await makeKey(pass);
-    if (lockMode === "setup" && localStorage.getItem(STORE)) keepBackup();
+    $("lock-pass").value = "";
+    $("lock-again").value = "";
     state = lockMode === "migrate" ? migrate(pendingPlain).state : seed();
     pendingPlain = null;
     state.settings.encrypt = true;
@@ -2187,10 +2259,14 @@ $("lock-form").addEventListener("submit", async (event) => {
     const blob = JSON.parse(localStorage.getItem(STORE) || "{}");
     if (!blob.enc) throw new Error("plain");
     state = await decryptJSON(blob, pass);
+    $("lock-pass").value = "";
     if ((Number(blob.iter) || LEGACY_ITER) < ITER || "exportPass" in state) {
-      key = await makeKey(pass);
-      keepBackup();
-      await persist(); // migración a 600k
+      if (!keepBackup()) {
+        key = { aes: await derive(pass, unb64(blob.salt), kdfIterations(blob)), salt: unb64(blob.salt) };
+      } else {
+        key = await makeKey(pass);
+        await persist(); // migración a 600k
+      }
     } else {
       key = { aes: await derive(pass, unb64(blob.salt), ITER), salt: unb64(blob.salt) };
     }
@@ -2199,8 +2275,11 @@ $("lock-form").addEventListener("submit", async (event) => {
     $("lock").hidden = true;
     $("lock-error").textContent = "";
     render();
-  } catch {
-    $("lock-error").textContent = "Esa clave no es correcta.\nRevísala y vuelve a intentarlo.";
+  } catch (error) {
+    $("lock-pass").value = "";
+    $("lock-error").textContent = String(error && error.message) === "bad-iter"
+      ? "Este cofre usa un cifrado que esta versión no abre."
+      : "Esa clave no es correcta.\nRevísala y vuelve a intentarlo.";
   }
 });
 
@@ -2228,6 +2307,11 @@ if (exportForm) {
       return;
     }
     const fileKey = ($("lock-export-pass") && $("lock-export-pass").value) || "";
+    if ($("lock-export-pass")) $("lock-export-pass").value = "";
+    if (typeof f.size === "number" && f.size > MAX_IMPORT_BYTES) {
+      if (err) err.textContent = "El archivo es demasiado grande (máximo 20 MB).";
+      return;
+    }
     if (!fileKey) {
       if (err) err.textContent = "Escribe la clave del archivo.\nNo es la clave del investigador.";
       return;
@@ -2239,15 +2323,17 @@ if (exportForm) {
       pendingExport = null;
       const adopt = $("lock-adopt");
       if (adopt) adopt.hidden = true;
+      const code = String(error && error.message);
       if (err) {
-        err.textContent = String(error && error.message) === "bad-file"
+        err.textContent = code === "bad-file"
           ? "No se pudo leer el archivo.\nTiene que ser un export cifrado de Campo."
-          : "No se pudo abrir el archivo. Revisa la clave del archivo.";
+          : code === "bad-iter"
+            ? "Este archivo usa un cifrado que esta versión no abre."
+            : "No se pudo abrir el archivo. Revisa la clave del archivo.";
       }
       return;
     }
     pendingExport = data;
-    if ($("lock-export-pass")) $("lock-export-pass").value = "";
     showAdopt(data);
   });
 }
@@ -2262,6 +2348,10 @@ if (adoptPasskey) {
       const field = $("lock-adopt-replace-field");
       if (field) field.hidden = false;
       if (err) err.textContent = "Escribe REEMPLAZAR para cambiar el cofre.\nTodavía no se ha modificado nada.";
+      return;
+    }
+    if (localStorage.getItem(STORE) && !keepBackup()) {
+      if (err) err.textContent = BACKUP_FAIL;
       return;
     }
     try {
@@ -2279,6 +2369,8 @@ if (adoptForm) {
     const err = $("lock-adopt-error");
     const pass = ($("lock-adopt-pass") && $("lock-adopt-pass").value) || "";
     const again = ($("lock-adopt-again") && $("lock-adopt-again").value) || "";
+    if ($("lock-adopt-pass")) $("lock-adopt-pass").value = "";
+    if ($("lock-adopt-again")) $("lock-adopt-again").value = "";
     if (pass.length < 8 || pass !== again) {
       if (err) err.textContent = "Las claves no coinciden o son muy cortas.\nEscribe la misma clave del investigador dos veces, con 8 caracteres o más.";
       return;
@@ -2287,6 +2379,10 @@ if (adoptForm) {
       const field = $("lock-adopt-replace-field");
       if (field) field.hidden = false;
       if (err) err.textContent = "Escribe REEMPLAZAR para cambiar el cofre.\nTodavía no se ha modificado nada.";
+      return;
+    }
+    if (localStorage.getItem(STORE) && !keepBackup()) {
+      if (err) err.textContent = BACKUP_FAIL;
       return;
     }
     try {

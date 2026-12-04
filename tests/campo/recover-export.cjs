@@ -71,6 +71,8 @@ async function boot(root, opts) {
     setItem: function (key, value) { writes.push(key); store.set(key, String(value)); },
     removeItem: function (key) { writes.push('remove:' + key); store.delete(key); },
     clear: function () { writes.push('clear'); store.clear(); },
+    key: function (index) { return Array.from(store.keys())[index] || null; },
+    get length() { return store.size; },
   };
   var location = { hostname: opts.hostname || 'qa.local', hash: '', reload: function () {} };
   var navigator = { credentials: opts.credentials || null };
@@ -94,6 +96,7 @@ async function boot(root, opts) {
     body: makeElement(),
   };
   var sandbox = {
+    __campoTest: opts.testHook !== false,
     window: window,
     document: document,
     location: location,
@@ -124,6 +127,15 @@ function fileWith(text) {
   return { name: 'campo-respaldo-2026-12-04.campo.json', text: function () { return Promise.resolve(text); } };
 }
 
+function backupHolding(session, raw) {
+  var ls = session.localStorage;
+  for (var i = 0; i < ls.length; i += 1) {
+    var key = ls.key(i);
+    if (key && key.indexOf(QA + '.antes-de-migrar') === 0 && ls.getItem(key) === raw) return key;
+  }
+  return '';
+}
+
 module.exports = function register(test, section, root) {
   section('Campo — recuperar desde export (campo-qa)');
 
@@ -147,6 +159,13 @@ module.exports = function register(test, section, root) {
     assert.ok(!/credId|prfSalt|localStorage|ciphertext/.test(diag));
     var read = src.slice(src.indexOf('async function readExportText'), src.indexOf('function passkeyErrorName'));
     assert.ok(!/localStorage|fetch\(|console\./.test(read));
+    var kb = src.slice(src.indexOf('function keepBackup'), src.indexOf('async function upgrade'));
+    var writeAt = kb.indexOf('localStorage.setItem');
+    var readAt = kb.indexOf('localStorage.getItem(slot)');
+    var doneAt = kb.indexOf('backupDone = true');
+    assert.ok(writeAt > 0 && readAt > writeAt && doneAt > readAt, 'backupDone se marca antes de comprobar la copia');
+    assert.ok(src.includes('if (globalThis.__campoTest)'));
+    assert.ok(html.includes('autocomplete="off"'));
   });
 
   test('campo-qa: clave mala, archivo dañado y éxito dejan el cofre intacto si fallan', async function () {
@@ -199,6 +218,7 @@ module.exports = function register(test, section, root) {
     assert.strictEqual(session.writes.length, 0);
 
     file.files = [fileWith('{')];
+    pass.value = 'clave-archivo-demo-2026';
     session.writes.length = 0;
     await fire(form, 'submit');
     assert.strictEqual(snap(), before);
@@ -225,7 +245,8 @@ module.exports = function register(test, section, root) {
     session.byId('lock-adopt-pass').value = 'investigador-nuevo-2026';
     session.byId('lock-adopt-again').value = 'investigador-nuevo-2026';
     await fire(session.byId('lock-adopt-form'), 'submit');
-    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), oldRaw);
+    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), 'backup-previo');
+    assert.ok(backupHolding(session, oldRaw), 'la copia del cofre actual no está');
     var opened = await session.sandbox.__campoRecover.decryptJSON(JSON.parse(session.localStorage.getItem(QA)), 'investigador-nuevo-2026');
     assert.strictEqual(opened.studies[0].name, 'Población Demo Norte');
     assert.strictEqual(session.localStorage.getItem(PROD), null);
@@ -346,5 +367,138 @@ module.exports = function register(test, section, root) {
     assert.ok(!/Usa tu clave/.test(session.byId('lock-error').textContent));
     assert.strictEqual(session.writes.length, 0);
     assert.strictEqual(session.localStorage.getItem(QA), blob);
+  });
+
+  test('campo-qa: si la copia falla no hay adopción ni passkey, y el cofre sigue igual', async function () {
+    var prep = await boot(root);
+    var api = prep.sandbox.__campoRecover;
+    var oldRaw = JSON.stringify(await api.encryptJSON({
+      schema: 4,
+      settings: { encrypt: true, retentionDays: 30, autoDelete: false, lockOnLeave: true, cloudEnabled: false },
+      activeStudyId: 'old',
+      studies: [{ id: 'old', name: 'Estudio QA previo', segments: [], questions: [] }],
+      interviews: [], batches: [], observations: [], mystery: [], draft: null,
+    }, 'investigador-previo-2026'));
+    var good = JSON.stringify(await api.encryptJSON({
+      kind: 'campo-respaldo', version: 1, schema: 4,
+      studies: [{ id: 'demo-norte', name: 'Población Demo Norte', segments: [], questions: [] }],
+      interviews: [], batches: [], observations: [], mystery: [],
+    }, 'clave-archivo-demo-2026'));
+    var created = 0;
+    var storage = {};
+    storage[QA] = oldRaw;
+    var session = await boot(root, { storage: storage });
+    session.sandbox.navigator.credentials = {
+      create: function () { created += 1; return Promise.reject(new Error('no')); },
+    };
+    var file = session.byId('lock-export-file');
+    var pass = session.byId('lock-export-pass');
+    file.files = [fileWith(good)];
+    pass.value = 'clave-archivo-demo-2026';
+    await fire(session.byId('lock-export'), 'submit');
+    assert.strictEqual(session.byId('lock-adopt').hidden, false);
+    assert.strictEqual(pass.value, '', 'la clave del archivo no queda en el campo');
+    var originalSet = session.localStorage.setItem;
+    session.localStorage.setItem = function () { throw new Error('QuotaExceededError'); };
+    session.byId('lock-adopt-replace').value = 'REEMPLAZAR';
+    await fire(session.byId('lock-adopt-passkey'), 'click');
+    assert.strictEqual(created, 0, 'creó la passkey antes de la copia');
+    assert.strictEqual(session.localStorage.getItem(QA), oldRaw);
+    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), null);
+    assert.ok(session.byId('lock-adopt-error').textContent.includes('copia'));
+    session.localStorage.setItem = originalSet;
+    session.byId('lock-adopt-replace').value = 'REEMPLAZAR';
+    session.byId('lock-adopt-pass').value = 'investigador-nuevo-2026';
+    session.byId('lock-adopt-again').value = 'investigador-nuevo-2026';
+    await fire(session.byId('lock-adopt-form'), 'submit');
+    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), oldRaw);
+    var opened = await session.sandbox.__campoRecover.decryptJSON(JSON.parse(session.localStorage.getItem(QA)), 'investigador-nuevo-2026');
+    assert.strictEqual(opened.studies[0].name, 'Población Demo Norte');
+    assert.strictEqual(created, 0);
+  });
+
+  test('campo-qa: dos adopciones conservan el cofre original y el intermedio', async function () {
+    var prep = await boot(root);
+    var api = prep.sandbox.__campoRecover;
+    function vault(name) {
+      return {
+        schema: 4,
+        settings: { encrypt: true, retentionDays: 30, autoDelete: false, lockOnLeave: true, cloudEnabled: false },
+        activeStudyId: 's',
+        studies: [{ id: 's', name: name, segments: [], questions: [] }],
+        interviews: [], batches: [], observations: [], mystery: [], draft: null,
+      };
+    }
+    function exp(name) {
+      return { kind: 'campo-respaldo', version: 1, schema: 4, studies: [{ id: 's', name: name, segments: [], questions: [] }], interviews: [], batches: [], observations: [], mystery: [] };
+    }
+    var original = JSON.stringify(await api.encryptJSON(vault('Estudio QA previo'), 'investigador-previo-2026'));
+    var fileNorte = JSON.stringify(await api.encryptJSON(exp('Población Demo Norte'), 'clave-archivo-demo-2026'));
+    var fileSur = JSON.stringify(await api.encryptJSON(exp('Población Demo Sur'), 'clave-archivo-demo-2026'));
+    var firstStorage = {};
+    firstStorage[QA] = original;
+    var first = await boot(root, { storage: firstStorage });
+    first.byId('lock-export-file').files = [fileWith(fileNorte)];
+    first.byId('lock-export-pass').value = 'clave-archivo-demo-2026';
+    await fire(first.byId('lock-export'), 'submit');
+    first.byId('lock-adopt-replace').value = 'REEMPLAZAR';
+    first.byId('lock-adopt-pass').value = 'investigador-uno-2026';
+    first.byId('lock-adopt-again').value = 'investigador-uno-2026';
+    await fire(first.byId('lock-adopt-form'), 'submit');
+    var mid = first.localStorage.getItem(QA);
+    assert.strictEqual(first.localStorage.getItem(QA + '.antes-de-migrar'), original);
+    assert.strictEqual((await first.sandbox.__campoRecover.decryptJSON(JSON.parse(mid), 'investigador-uno-2026')).studies[0].name, 'Población Demo Norte');
+    var secondStorage = {};
+    secondStorage[QA] = mid;
+    secondStorage[QA + '.antes-de-migrar'] = original;
+    var second = await boot(root, { storage: secondStorage });
+    second.byId('lock-export-file').files = [fileWith(fileSur)];
+    second.byId('lock-export-pass').value = 'clave-archivo-demo-2026';
+    await fire(second.byId('lock-export'), 'submit');
+    second.byId('lock-adopt-replace').value = 'REEMPLAZAR';
+    second.byId('lock-adopt-pass').value = 'investigador-dos-2026';
+    second.byId('lock-adopt-again').value = 'investigador-dos-2026';
+    await fire(second.byId('lock-adopt-form'), 'submit');
+    assert.strictEqual(second.localStorage.getItem(QA + '.antes-de-migrar'), original);
+    assert.strictEqual(backupHolding(second, mid).indexOf(QA + '.antes-de-migrar.'), 0);
+    var originalData = await second.sandbox.__campoRecover.decryptJSON(JSON.parse(original), 'investigador-previo-2026');
+    var midData = await second.sandbox.__campoRecover.decryptJSON(JSON.parse(mid), 'investigador-uno-2026');
+    var lastData = await second.sandbox.__campoRecover.decryptJSON(JSON.parse(second.localStorage.getItem(QA)), 'investigador-dos-2026');
+    assert.strictEqual(originalData.studies[0].name, 'Estudio QA previo');
+    assert.strictEqual(midData.studies[0].name, 'Población Demo Norte');
+    assert.strictEqual(lastData.studies[0].name, 'Población Demo Sur');
+  });
+
+  test('campo-qa: rechaza iteración fuera de rango, estudio nulo, archivo grande y el gancho de prueba', async function () {
+    var prep = await boot(root);
+    var api = prep.sandbox.__campoRecover;
+    var packed = await api.encryptJSON({
+      kind: 'campo-respaldo', version: 1, schema: 4,
+      studies: [{ id: 's', name: 'Población Demo Norte', segments: [], questions: [] }],
+      interviews: [], batches: [], observations: [], mystery: [],
+    }, 'clave-archivo-demo-2026');
+    var low = JSON.parse(JSON.stringify(packed));
+    low.iter = 99999;
+    var high = JSON.parse(JSON.stringify(packed));
+    high.iter = 2000001;
+    await assert.rejects(api.readExportText(JSON.stringify(low), 'clave-archivo-demo-2026'), function (error) { return error.message === 'bad-iter'; });
+    await assert.rejects(api.readExportText(JSON.stringify(high), 'clave-archivo-demo-2026'), function (error) { return error.message === 'bad-iter'; });
+    var badStudies = await api.encryptJSON({
+      kind: 'campo-respaldo', version: 1, schema: 4,
+      studies: [null], interviews: [], batches: [], observations: [], mystery: [],
+    }, 'clave-archivo-demo-2026');
+    await assert.rejects(api.readExportText(JSON.stringify(badStudies), 'clave-archivo-demo-2026'), function (error) { return error.message === 'bad-file'; });
+    var quiet = await boot(root, { testHook: false });
+    assert.strictEqual(quiet.sandbox.__campoRecover, undefined);
+    var storage = {};
+    storage[QA] = JSON.stringify(packed);
+    var session = await boot(root, { storage: storage });
+    var before = session.localStorage.getItem(QA);
+    session.byId('lock-export-file').files = [{ size: 21 * 1024 * 1024, name: 'grande.campo.json', text: function () { throw new Error('leido'); } }];
+    session.byId('lock-export-pass').value = 'clave-archivo-demo-2026';
+    await fire(session.byId('lock-export'), 'submit');
+    assert.ok(session.byId('lock-export-error').textContent.includes('20 MB'));
+    assert.strictEqual(session.localStorage.getItem(QA), before);
+    assert.strictEqual(session.byId('lock-export-pass').value, '');
   });
 };

@@ -2,7 +2,7 @@
 
 ## Recuperación desde export cifrado (4-dic-2026)
 
-La pantalla de bloqueo tiene «Abrir desde export cifrado». El archivo `campo-respaldo-*.campo.json` se descifra en el navegador con la **clave del archivo**. Si la clave falla o el archivo no se lee, no se escribe `localStorage`. Solo después de abrirlo se puede adoptar ese contenido como cofre, con una passkey nueva o una clave del investigador nueva. Si ya había un cofre, antes se copia el blob actual con `keepBackup()` (`campo.etnografia.v1.antes-de-migrar`) y hay que escribir `REEMPLAZAR`.
+La pantalla de bloqueo tiene «Abrir desde export cifrado». El archivo `campo-respaldo-*.campo.json` se descifra en el navegador con la **clave del archivo**. Si la clave falla, el archivo no se lee o la copia previa no se puede guardar, no se escribe el cofre. Solo después de abrirlo se puede adoptar ese contenido como cofre, con una passkey nueva o una clave del investigador nueva. La passkey nueva se crea después de que la copia exista. Si ya había un cofre, `keepBackup()` lo copia: en `campo.etnografia.v1.antes-de-migrar` si ese hueco está libre, y si no en una clave nueva con la fecha (`….antes-de-migrar.<ISO>`), sin pisar la copia anterior. Hay que escribir `REEMPLAZAR`.
 
 La clave del archivo no es la clave del investigador ni la passkey. El export se cifra con PBKDF2-SHA256 (600.000 iteraciones, sal nueva de 16 bytes) y AES-GCM. El archivo guarda `kdf: PBKDF2-SHA256`, sal, iv y ciphertext. No guarda `credId` ni `prfSalt`. Una passkey no lo abre. Nada sale del teléfono: no hay `fetch` de ese archivo ni del cofre.
 
