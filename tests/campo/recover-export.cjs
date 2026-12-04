@@ -76,11 +76,14 @@ async function boot(root, opts) {
   };
   var location = { hostname: opts.hostname || 'qa.local', hash: '', reload: function () {} };
   var navigator = { credentials: opts.credentials || null };
+  var windowListeners = {};
   var window = {
     PublicKeyCredential: opts.PublicKeyCredential,
     location: location,
     navigator: navigator,
-    addEventListener: function () {},
+    addEventListener: function (type, fn) {
+      (windowListeners[type] || (windowListeners[type] = [])).push(fn);
+    },
     setTimeout: function () { return 0; },
     clearTimeout: function () {},
     crypto: globalThis.crypto,
@@ -114,7 +117,7 @@ async function boot(root, opts) {
   };
   vm.runInNewContext(src, sandbox, { filename: 'campo-qa-app.js' });
   await new Promise(function (resolve) { setTimeout(resolve, 0); });
-  return { sandbox: sandbox, byId: byId, localStorage: localStorage, writes: writes, build: build };
+  return { sandbox: sandbox, byId: byId, localStorage: localStorage, writes: writes, build: build, windowListeners: windowListeners };
 }
 
 function fire(el, type) {
@@ -159,6 +162,8 @@ module.exports = function register(test, section, root) {
     assert.ok(!/credId|prfSalt|localStorage|ciphertext/.test(diag));
     var read = src.slice(src.indexOf('async function readExportText'), src.indexOf('function passkeyErrorName'));
     assert.ok(!/localStorage|fetch\(|console\./.test(read));
+    var imp = src.slice(src.indexOf('id: "import-error"'), src.indexOf('function nowLocal'));
+    assert.ok(imp.includes('bad-iter'), 'el import trata un iter inválido como clave mala');
     var kb = src.slice(src.indexOf('function keepBackup'), src.indexOf('async function upgrade'));
     var writeAt = kb.indexOf('localStorage.setItem');
     var readAt = kb.indexOf('localStorage.getItem(slot)');
@@ -540,5 +545,49 @@ module.exports = function register(test, section, root) {
     assert.strictEqual(opened.studies[0].name, 'Población Demo Norte');
     assert.strictEqual(opened.mystery[0].id, 'ms-demo');
     assert.strictEqual(opened.mystery[0].studyId, 'demo-norte');
+  });
+
+  test('campo-qa: un respaldo fallido al abrir un cofre legado no reescribe el cofre', async function () {
+    function b64(bytes) { return Buffer.from(bytes).toString('base64'); }
+    var pass = 'investigador-legado-2026';
+    var body = {
+      schema: 4,
+      settings: { encrypt: true, retentionDays: 30, autoDelete: false, lockOnLeave: true, cloudEnabled: false },
+      activeStudyId: 'old',
+      studies: [{ id: 'old', name: 'Estudio QA previo', segments: [], questions: [] }],
+      interviews: [], batches: [], observations: [], mystery: [], draft: null,
+    };
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    var aes = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: salt, iterations: 120000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt'],
+    );
+    var data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aes, new TextEncoder().encode(JSON.stringify(body)));
+    var legacy = JSON.stringify({ v: 3, enc: true, kdf: 'PBKDF2-SHA256', iter: 120000, salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(data)) });
+    var storage = {};
+    storage[QA] = legacy;
+    var session = await boot(root, { storage: storage });
+    var originalSet = session.localStorage.setItem;
+    session.localStorage.setItem = function (key, value) {
+      if (String(key).indexOf('.antes-de-migrar') !== -1) throw new Error('QuotaExceededError');
+      return originalSet.call(session.localStorage, key, value);
+    };
+    session.byId('lock-pass').value = pass;
+    await fire(session.byId('lock-form'), 'submit');
+    var hide = session.windowListeners.pagehide && session.windowListeners.pagehide[0];
+    if (hide) await hide();
+    assert.ok(session.byId('lock-error').textContent.includes('copia'));
+    assert.strictEqual(session.byId('lock').hidden, false);
+    assert.strictEqual(session.localStorage.getItem(QA), legacy);
+    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), null);
+    session.localStorage.setItem = originalSet;
+    session.byId('lock-pass').value = pass;
+    await fire(session.byId('lock-form'), 'submit');
+    assert.strictEqual(session.byId('lock').hidden, true);
+    var opened = await session.sandbox.__campoRecover.decryptJSON(JSON.parse(session.localStorage.getItem(QA)), pass);
+    assert.strictEqual(opened.studies[0].name, 'Estudio QA previo');
+    assert.strictEqual(session.localStorage.getItem(QA + '.antes-de-migrar'), legacy);
   });
 };

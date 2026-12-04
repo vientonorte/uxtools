@@ -1662,8 +1662,10 @@ function screenRespaldo() {
     try {
       const blob = JSON.parse(await f.text());
       data = blob && blob.enc ? await decryptJSON(blob, importKey) : blob;
-    } catch {
-      ierr.textContent = "No se pudo abrir el archivo. Revisa la clave del archivo.";
+    } catch (error) {
+      ierr.textContent = String(error && error.message) === "bad-iter"
+        ? "Este archivo usa un cifrado que esta versión no abre."
+        : "No se pudo abrir el archivo. Revisa la clave del archivo.";
       return;
     }
     if (!data || !BACKUP_KINDS.some((k) => Array.isArray(data[k]))) { ierr.textContent = "El archivo no tiene fichas ni lotes."; return; }
@@ -2284,11 +2286,13 @@ $("lock-form").addEventListener("submit", async (event) => {
     $("lock-pass").value = "";
     if ((Number(blob.iter) || LEGACY_ITER) < ITER || "exportPass" in state) {
       if (!keepBackup()) {
-        key = { aes: await derive(pass, unb64(blob.salt), kdfIterations(blob)), salt: unb64(blob.salt) };
-      } else {
-        key = await makeKey(pass);
-        await persist(); // migración a 600k
+        state = null;
+        key = null;
+        $("lock-error").textContent = BACKUP_FAIL;
+        return;
       }
+      key = await makeKey(pass);
+      await persist(); // migración a 600k
     } else {
       key = { aes: await derive(pass, unb64(blob.salt), ITER), salt: unb64(blob.salt) };
     }
